@@ -9,7 +9,7 @@ Firmware that turns a [Station G2](https://wiki.uniteng.com/meshtastic/station-g
 | Test frames on 925.1 MHz, received with a USRP B210 and ORI's receiver | 125 of 125 |
 | Ten seconds of recorded speech, the same way | 244 of 244 frames, byte for byte |
 | Callsign in Morse after every transmission | clean, read off the recording |
-| **A phone as the microphone, over the G2's own Wi-Fi** | works on the computer (simulated radio chip, page in Chromium); **not on the board yet** |
+| **A phone as the microphone, over the G2's own Wi-Fi** | works: a phone's voice over a few metres to a B210, 283 of 283 frames in 11 s, and the callsign in Morse after it. With the signal only 3 to 5 dB above the noise, 9 of 178 and 7 of 541 frames were lost |
 
 Both live tests were a few metres indoors at the chip's lowest power, with the G2's amplifier switched off. They say nothing about range.
 
@@ -40,7 +40,7 @@ Next to this project belong [dvbs2-fpga](https://github.com/cfbird/dvbs2-fpga) (
 
 **With a phone:** join the network G2-OPV and open https://192.168.4.1. `~/.config/g2-opv` has a picture with a code for each. The browser warns once, because the certificate is home-made. If the phone prefers its mobile data, switch that off. It needs a browser that can make Opus itself (WebCodecs `AudioEncoder`): recent Chrome on Android, or Safari from iOS 26. Safari may also refuse the live connection to a home-made certificate; not tried.
 
-**Listening:** `python3 tools/hear.py` receives with a B210 and plays each transmission when it is over.
+**Listening:** `python3 tools/hear.py` receives with a B210 and plays each transmission when it is over. `iq=FILE` also keeps everything the B210 hears, the Morse included; `file=FILE` plays it again.
 
 ## Where to find what
 
