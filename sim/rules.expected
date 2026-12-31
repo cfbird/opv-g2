@@ -1,0 +1,94 @@
+Station G2, Opulent Voice sender. Nothing is sent until asked. help shows the commands.
+> test 1
+no: give your callsign first (call N0CALL)
+> id
+no: give your callsign first (call N0CALL)
+> frames
+no: give your callsign first (call N0CALL)
+> call n0call
+callsign N0CALL
+> call ---
+no such callsign
+> call bad!
+no such callsign
+> freq nan
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id      The button, or in a test any key, stops.
+> freq inf
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id      The button, or in a test any key, stops.
+> freq 146.52
+no: 902.1 to 927.9 MHz
+> freq 918.5
+918.5000 MHz
+> power nan
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id      The button, or in a test any key, stops.
+> power 17 yes
+no: -9 to 16 dBm
+> power 10
+above -5 dBm add yes: the amplifier would make about 30 dBm of it. Is there an antenna, and what is near it?
+> power 10 yes extra
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id      The button, or in a test any key, stops.
+> power -5
+-5 dBm at the chip
+> test nan
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id      The button, or in a test any key, stops.
+> test 251
+no: 0.1 to 250 seconds at this power
+> test 0.12
+sending: 918.5000 MHz, -5 dBm at the chip, about 15 with the amplifier, packets
+3 frames, 0 late, at least 364 us left
+callsign sent, transmitter off
+  AIR 2128 bits, 39.3 ms, -5 dBm
+  AIR 2128 bits, 39.3 ms, -5 dBm
+  AIR 2128 bits, 39.3 ms, -5 dBm
+  AIR Morse, 21 signs, -5 dBm
+> frames @3
+go
+sending: 918.5000 MHz, -5 dBm at the chip, about 15 with the amplifier, packets
+3 frames, 0 late, at least 364 us left
+callsign sent, transmitter off
+3 frames taken, end
+  AIR 2128 bits, 39.3 ms, -5 dBm
+  AIR 2128 bits, 39.3 ms, -5 dBm
+  AIR 2128 bits, 39.3 ms, -5 dBm
+  AIR Morse, 21 signs, -5 dBm
+> frames @3 damaged
+go
+sending: 918.5000 MHz, -5 dBm at the chip, about 15 with the amplifier, packets
+2 frames, 0 late, at least 364 us left
+callsign sent, transmitter off
+2 frames taken, damaged frame
+  AIR 2128 bits, 39.3 ms, -5 dBm
+  AIR 2128 bits, 39.3 ms, -5 dBm
+  AIR Morse, 21 signs, -5 dBm
+> frames @2 other
+go
+sending: 918.5000 MHz, -5 dBm at the chip, about 15 with the amplifier, packets
+0 frames, 0 late, at least 0 us left
+0 frames taken, another station's callsign in the frame
+> frames @2 silent
+go
+sending: 918.5000 MHz, -5 dBm at the chip, about 15 with the amplifier, packets
+2 frames, 0 late, at least 364 us left
+callsign sent, transmitter off
+2 frames taken, nothing came any more
+  AIR 2128 bits, 39.3 ms, -5 dBm
+  AIR 2128 bits, 39.3 ms, -5 dBm
+  AIR Morse, 21 signs, -5 dBm
+> power 16 yes
+16 dBm at the chip
+> test 61
+no: 0.1 to 60 seconds at this power
+> test 0.04
+no: 0.1 to 60 seconds at this power
+> id
+callsign sent, transmitter off
+  AIR Morse, 21 signs, 16 dBm
+> test 5
+sending: 918.5000 MHz, 16 dBm at the chip, about 35 with the amplifier, packets
+1 frames, 0 late, at least 0 us left, stopped
+callsign broken off with the button, transmitter off
+  AIR 2128 bits, 39.3 ms, 16 dBm
+> test 1
+no: the radio chip is not ready (answers 0, errors 0)
+> status
+callsign N0CALL, 918.5000 MHz, 16 dBm at the chip, radio chip NOT READY (errors 0)

@@ -1,0 +1,10 @@
+# built files, and what stays on this computer: recordings, notes, copies of other people's files
+build/
+__pycache__/
+firmware/.pio/
+firmware/secret
+air/
+notes/
+ref/
+STATUS.md
+THREAD.md
