@@ -3,6 +3,7 @@
 #pragma once
 #include <cstdint>
 #include <initializer_list>
+#include "signs.h"
 struct Port {
     virtual void spi(const uint8_t* out, uint8_t* in, int n) = 0;            // in may be null
     virtual void select(bool on) = 0;                                        // chip select; the chip carries a command out when it is released
@@ -12,6 +13,7 @@ struct Port {
     virtual int64_t now() = 0;                                               // microseconds
     virtual void until(int64_t t, bool exact) = 0;                           // exact: nothing may come in between any more, and select(false) must follow at once
     virtual bool stop() = 0;                                                 // the button
+    virtual const uint8_t* signs(uint32_t, int, Signs& s) { s.fault = "not possible here"; return nullptr; }     // collects so many samples of so many clocks each (signs.h); the chip must be set up for it.  Valid until the next call
     int64_t ended = 0;                                                       // when DIO1 was first seen; whoever waits for long has to look
     bool watch() { if (!ended && dio1()) ended = now(); return ended; }
     virtual ~Port() {}
@@ -21,7 +23,7 @@ public:
     static constexpr double STEP = 32e6 / (1 << 25);
     static constexpr uint32_t RATE = 18893, SHIFT = 14208;                   // 32 * 32 MHz / 54,200 bit/s;  13,550 Hz / STEP
     static constexpr double BIT = RATE / 1024.0;                             // microseconds
-    enum { WHITENING = 0x06B8, LENGTH = 0x06BB, SYNCWORD = 0x06C0, TXPTR = 0x0802, TXMOD = 0x0889, CLAMP = 0x08D8 };
+    enum { WHITENING = 0x06B8, LENGTH = 0x06BB, SYNCWORD = 0x06C0, PINS = 0x0587, GAIN = 0x08AC, TXPTR = 0x0802, TXMOD = 0x0889, CLAMP = 0x08D8 };
     enum { DONE = 1, TIMEOUT = 0x200 };
     bool ok = true;                                                          // false once the chip has not answered in time
     explicit Radio(Port& port) : p(port) {}
@@ -46,6 +48,14 @@ public:
     void power(int dbm, uint8_t ramp) { cmd({ 0x8E, uint8_t(int8_t(dbm)), ramp }); }               // ramp: 0 = 10 us, 2 = 40 us, 4 = 200 us
     void modulation(uint32_t shift) { cmd({ 0x8B, uint8_t(RATE >> 16), uint8_t(RATE >> 8), uint8_t(RATE), 0, 0x0B, uint8_t(shift >> 16), uint8_t(shift >> 8), uint8_t(shift) }); }      // no pulse shape: MSK.  shift 0: a carrier
     static void timeout(double us, uint8_t* c) { uint32_t t = uint32_t(us / 15.625 + 1); if (t > 0xFFFFFE) t = 0xFFFFFE; c[0] = 0x83; c[1] = uint8_t(t >> 16); c[2] = uint8_t(t >> 8); c[3] = uint8_t(t); }       // the chip switches off by itself after this, should the program hang
+    /// Continuous FSK reception with one of the chip's filters.  The sync word (64 bits) never comes, so the chip goes on listening and finds no packets
+    void listen(uint8_t filter) {
+        cmd({ 0x8B, uint8_t(RATE >> 16), uint8_t(RATE >> 8), uint8_t(RATE), 0, filter, uint8_t(SHIFT >> 16), uint8_t(SHIFT >> 8), uint8_t(SHIFT) }); packet(32, 64, 255); const uint8_t never[8] = { 0, 0, 0, 1, 0, 0, 0, 1 }; write(SYNCWORD, never, 8);
+        write(GAIN, 0x96); clear(); cmd({ 0x82, 0xFF, 0xFF, 0xFF }); p.until(p.now() + 5000, false);
+    }
+    double level() { double sum = 0; for (int i = 0; i < 20; i++) { sum += answer(0x15) >> 8; p.until(p.now() + 1000, false); } return sum / -40; }      // dBm in the filter
+    /// From here on MISO and BUSY carry samples and the chip gives no answers; a reset ends it.  Bits 6 and 7 stay set: without them the chip lets go of the antenna switch and of its own oscillator, as the G2 is wired
+    void pins() { write(PINS, 0xE4); p.until(p.now() + 200, false); }
     /// As the Station G2 is wired: TCXO at DIO3 with 1.8 V, antenna switch at DIO2.  Nothing is sent.
     bool begin(double hz, int dbm) {
         ok = hz >= 902e6 && hz <= 928e6 && dbm >= -9 && dbm <= 22; bad = 0; if (!ok) return false;

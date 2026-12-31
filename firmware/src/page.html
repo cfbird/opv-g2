@@ -13,7 +13,7 @@ button{font:inherit;border:0;border-radius:14px;color:#fff;background:#2f6fd0;pa
 <button id="talk" disabled>Hold to talk</button>
 <div id="say" role="status">Not connected.</div><div id="facts"></div>
 <script>
-const $=i=>document.getElementById(i),S=["Ready.","On the air.","The G2 is sending your callsign in Morse. Wait a moment.","Time is up (2 minutes). Let go, then press again.","The G2 has no valid callsign.","The G2's radio chip does not answer.","Stopped with the button on the G2.","No sound reached the G2."];
+const $=i=>document.getElementById(i),S=["Ready.","On the air.","The G2 is sending your callsign in Morse. Wait a moment.","Time is up (2 minutes). Let go, then press again.","The G2 has no valid callsign.","The G2's radio chip does not answer.","Stopped with the button on the G2.","No sound reached the G2.","The G2 is receiving. Wait until it is done."];
 let ws,ctx,finger=null,mic=false,held=false,quiet=0,sent=0,odd=0,open=false,later;
 const say=t=>$("say").textContent=t,ready=()=>$("talk").disabled=!(mic&&open);
 try{$("call").value=localStorage.call||""}catch(e){}

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: CERN-OHL-W-2.0
-"""Could an SX1262 receive Opulent Voice?  Compares three ways at the same signal and noise, 100 frames each:    receive.py [frames] [all|linear|signs|modem or signs156] [dB,dB,...]
+"""Could an SX1262 receive Opulent Voice?  Compares three ways at the same signal and noise, 100 frames each:    receive.py [frames] [all|linear|signs|modem or signs187] [dB,dB,...]
   linear    a normal radio (what a B210 gives)
   signs     the chip's one-bit I/Q (register 0x0587): channel filter, then only the signs of I and Q
   modem     the chip's own FSK receiver as I understand it: filter, limiter, discriminator, one hard decision per bit, 255 of 268 bytes, the rest unknown (no real chip behind this one)
@@ -43,7 +43,7 @@ if __name__ == "__main__":
     b = (np.frombuffer(air[0][2].encode(), np.uint8) - 48).astype(int)[64:].reshape(n, -1); want = [check.test(k) for k in range(n)]
     print("check: this decoder gets", sum(p == q for p, q in zip(frames(viterbi((1. - 2 * b[:, 24:])[:, P])), want)), "of", n, "frames without noise")
     good = set(want); got = lambda r: sum(x in good for x in r)              # the test frames repeat after 256
-    ES = [float(v) for v in sys.argv[3].split(",")] if len(sys.argv) > 3 else (1, 2, 3, 4, 5, 6, 8, 10); ways = [("linear", 0, 0, 0), ("signs", 117300, 250000, 0), ("signs", 117300, 250000, 15625), ("signs", 156200, 400000, 25000), ("signs", 234300, 500000, 31250), ("signs", 467000, 1000000, 62500), ("modem", 117300, 0, 0), ("modem", 93800, 0, 0)]
+    ES = [float(v) for v in sys.argv[3].split(",")] if len(sys.argv) > 3 else (1, 2, 3, 4, 5, 6, 8, 10); ways = [("linear", 0, 0, 0), ("signs", 117300, 250000, 0), ("signs", 117300, 250000, 15625), ("signs", 187200, 400000, 25000), ("signs", 234300, 500000, 31250), ("signs", 467000, 1000000, 62500), ("modem", 117300, 0, 0), ("modem", 93800, 0, 0)]
     print("frames right of", n, "at Es/N0 of   " + "  ".join(f"{e:7g}" for e in ES), "dB    (signs, linear: ORI's receiver / ours)")
     for way, width, rate, tune in ways:
         if len(sys.argv) > 2 and sys.argv[2] not in ("all", way, f"{way}{width // 1000}"): continue

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: CERN-OHL-W-2.0
 """docs/receive.png from the lines receive.py prints.    plot.py OUT.png FILE...      (ORI's receiver where there are two)"""
 import re, sys, matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
-L = {"linear": ("normal radio", "#2a78d6", "o"), "signs156": ("the chip's one-bit samples", "#c2540a", "s"), "modem117": ("the chip's own FSK receiver", "#4a3aa7", "^")}
+L = {"linear": ("normal radio", "#2a78d6", "o"), "signs187": ("the chip's one-bit samples", "#c2540a", "s"), "modem117": ("the chip's own FSK receiver", "#4a3aa7", "^")}
 fig, ax = plt.subplots(figsize=(7.6, 3.9), dpi=160); fig.patch.set_facecolor("#fcfcfb"); ax.set_facecolor("#fcfcfb")
 for f in sys.argv[2:]:
     t = open(f).read().splitlines(); n = int(re.search(r"right of (\d+)", t[1])[1]); es = [float(v) for v in t[1].split("Es/N0 of")[1].split(" dB")[0].split()]

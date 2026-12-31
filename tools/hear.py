@@ -30,7 +30,7 @@ def feed():
             b = src.read(4 * n)
             if keep: keep.write(b)
             if len(b) < 4 * n: break
-            x = np.frombuffer(b, np.int16).astype(np.float32).view(np.complex64) * m * p; p *= step; r = float(np.sqrt(np.mean(np.abs(x) ** 2))) + 1e-9; gain = gain or 600 / r; y = np.empty(2 * n, np.float32); y[::2] = x.real; y[1::2] = x.imag; dem.stdin.write((y * gain).clip(-32000, 32000).astype(np.int16).tobytes())
+            x = np.frombuffer(b, np.int16).astype(np.float32).view(np.complex64) * m * p; p *= step; r = float(np.sqrt(np.mean(np.abs(x) ** 2))) + 1e-9; gain = gain or (600 / r if r > .5 else 0); y = np.empty(2 * n, np.float32); y[::2] = x.real; y[1::2] = x.imag; dem.stdin.write((y * gain).clip(-32000, 32000).astype(np.int16).tobytes())
     except (BrokenPipeError, ValueError): pass
     try: dem.stdin.close()
     except OSError: pass

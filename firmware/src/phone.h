@@ -20,7 +20,7 @@ inline void voice(const uint8_t* station, uint32_t n, const uint8_t* sound, uint
 class Phone : public Source {
 public:
     static constexpr int ROOM = 32, FIRST = 4, MANY = 10, SILENT = 400, LONGEST = 120;      // frames: ring, collected before the start (160 ms), more than that waiting: one is skipped;  ms without sound: the phone is gone;  s: longest transmission
-    enum State { IDLE, ON_AIR, CALLSIGN, TIME_UP, NO_CALL, CHIP, STOPPED, GONE };
+    enum State { IDLE, ON_AIR, CALLSIGN, TIME_UP, NO_CALL, CHIP, STOPPED, GONE, LISTENING };
     explicit Phone(Port& port) : p(port) {}
     // from the phone; ms: the same clock as Port::now(), but read by the caller, whose task is another
     void press(bool on, uint32_t ms) { if (on && !held) { last = ms; from = uint32_t(head); presses = presses + 1; } held = on; }

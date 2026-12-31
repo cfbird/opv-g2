@@ -25,6 +25,22 @@ test 61
 test 0.04
 id
 @press
+recorded
+piece 0 10
+record
+record 0
+record 31
+record nan
+record 1 156
+record 1
+recorded
+piece 99990 10
+piece 99991 10
+piece 0 4097
+piece 0 0
+piece 100000 1
+record .5 467
+recorded
 test 5
 @release
 @break

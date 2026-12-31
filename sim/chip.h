@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 #include "../firmware/src/sx1262.h"
+#include "pins.h"
 struct Burst { int64_t start; std::vector<uint8_t> bits; int64_t end = 0; bool carrier = false; int dbm = 0; };      // nanoseconds
 class Chip : public Port {
 public:
@@ -20,17 +21,26 @@ public:
         for (int i = 0; i < n; i++) { go(1000); if (in) in[i] = give(int(c.size())); c.push_back(out[i]); }
     }
     void select(bool on) override { go(200); if (on) { if (busy()) fault("command while busy"); c.clear(); sel = true; } else if (sel) { sel = false; if (!c.empty()) run(); } }
-    bool busy() override { go(100); return t < free || t > hang_at; }
+    bool pinned() { return mode == RX && (reg[0x587] & 15) == 4; }
+    std::function<int(int64_t, int, double)> ether;                           // what the chip's filter makes of the air: sample number, clocks in a sample, MHz it is tuned to -> signs
+    const uint8_t* signs(uint32_t want, int step, Signs& s) override {
+        if (!pinned() || (reg[0x587] & 0xC0) != 0xC0) { s.fault = "the chip shows no samples"; return nullptr; }
+        const int right = filter == 0x0B ? 64 : filter == 0x12 ? 40 : filter == 0x0A ? 32 : filter == 0x11 ? 20 : filter == 0x09 ? 16 : 0; if (step != right) fault("wrong sample length for the filter");
+        static std::vector<uint8_t> ring; ring.assign(32768, 0); store.assign(want / 4, 0); std::atomic<uint32_t> head { 0 }, tail { 0 }; FakePins p; p.step = step; p.phase = 11.3; p.ppm = 15; p.iq = [&](int64_t n) { return ether ? ether(n, step, hz) : int(uint64_t(n + 7) * 0x9E3779B97F4A7C15ull >> 41 & 3); };
+        auto carry = [&] { uint32_t t = tail; for (; t != head; t++) if (t < store.size()) store[t] = ring[t % ring.size()]; tail = t; }; p.each = carry; Signs1<FakePins>(p, s).run(ring.data(), uint32_t(ring.size()), head, tail, want, step); carry(); go(int64_t(p.t / .24)); return store.data();
+    }
+    std::vector<uint8_t> store;
+    bool busy() override { go(100); if (pinned()) { fault("BUSY asked while it carries the clock"); return false; } return t < free || t > hang_at; }
     int64_t look = 100;                                                     // how long a look at DIO1 takes; more makes long tests faster
     bool dio1() override { go(look); return irq & mask; }
-    void reset(bool on) override { resets += on; if (on) { if (mode == TX || mode == CW) end(t); mode = RC; free = t + 1000000; held = true; } else held = false; }
+    void reset(bool on) override { resets += on; if (on) { if (mode == TX || mode == CW) end(t); mode = RC; free = t + 1000000; held = true; reg[0x587] = 0xC0; } else held = false; }
     int64_t now() override { go(100); return int64_t(double(t) / 1000 * (1 + ppm * 1e-6)); }
     void until(int64_t us, bool exact) override { int64_t n = int64_t(double(us) * 1000 / (1 + ppm * 1e-6)) + 1 + (exact ? 0 : slip); if (n > t) go(n - t); }
     bool stop() override { return t > stop_at; }
     void fault(const std::string& s) { if (faults.size() < 20) faults.push_back(s + " at " + std::to_string(t / 1000) + " us"); }
     void finish() { go(1000000); if (mode == TX || mode == CW) { fault("left sending"); } }
 private:
-    enum { RC, XOSC, FS, TX, CW }; int mode = RC; int64_t free = 0; bool sel = false; std::vector<uint8_t> c; uint8_t reg[4096], buf[256]; bool fresh[256]; unsigned irq = 0, mask = 0, dio1mask = 0; double hz = 0, rate = 0, shift = 0;
+    enum { RC, XOSC, FS, TX, CW, RX }; int mode = RC; int filter = 0; int64_t free = 0; bool sel = false; std::vector<uint8_t> c; uint8_t reg[4096], buf[256]; bool fresh[256]; unsigned irq = 0, mask = 0, dio1mask = 0; double hz = 0, rate = 0, shift = 0;
     int preamble = 0, sync = 0, length = 0, fallback = 0x20, dbm = 0, base = 0; bool tcxo = false, antenna = false, calibrated = false; int64_t next = 0, limit = 0, ramped = 0; double byte_ns = 0, clock = 0; long sent = 0; int latched = 0;
     void go(int64_t ns) { int64_t e = t + ns; while (mode == TX && int64_t(clock + byte_ns * 1.) <= e && step()) {} if (mode == TX && air.back().carrier && e >= signend) { irq |= 1; end(signend); }
         if ((mode == TX || mode == CW) && limit && e >= limit) { irq |= 0x200; end(limit); } t = e; if (each) each(); }
@@ -45,6 +55,7 @@ private:
     void bits(unsigned v, int n) { for (int i = n - 1; i >= 0; i--) air.back().bits.push_back(v >> i & 1); }
     unsigned give(int k) {                                                    // answer number k of a command
         int op = c.empty() ? 0 : c[0]; if (op == 0x1D) return k >= 4 ? reg[((c[1] << 8 | c[2]) + k - 4) & 4095] : 0;
+        if (op == 0x15) return k == 2 ? 180 : 0;                              // -90 dBm
         if (op == 0x17) return k == 3 && !calibrated ? 0x20 : 0;
         if (op == 0x12) return k == 2 ? irq >> 8 : k == 3 ? irq & 255 : 0;
         return 0;
@@ -61,14 +72,15 @@ private:
         case 0x9D: need(2); antenna = c[1]; break;
         case 0x86: need(5); hz = double(uint32_t(c[1]) << 24 | uint32_t(c[2]) << 16 | uint32_t(c[3]) << 8 | c[4]) * Radio::STEP; break;
         case 0x8E: need(3); dbm = int8_t(c[1]); ramped = c[2] == 0 ? 10000 : c[2] == 2 ? 40000 : 200000; break;
-        case 0x8B: need(9); rate = 32 * 32e6 / (c[1] << 16 | c[2] << 8 | c[3]); shift = (c[6] << 16 | c[7] << 8 | c[8]) * Radio::STEP; if (c[4]) fault("pulse shape"); break;
+        case 0x8B: need(9); filter = c[5]; rate = 32 * 32e6 / (c[1] << 16 | c[2] << 8 | c[3]); shift = (c[6] << 16 | c[7] << 8 | c[8]) * Radio::STEP; if (c[4]) fault("pulse shape"); break;
         case 0x8C: need(10); preamble = c[1] << 8 | c[2]; sync = c[4]; length = c[7]; reg[0x6BB] = uint8_t(length); if (preamble < 8) fault("preamble too short"); if (c[8] != 1 || c[9]) fault("checksum or whitening"); break;
         case 0x08: need(9); mask = unsigned(c[3] << 8 | c[4]) & unsigned(c[1] << 8 | c[2]); break;
         case 0x02: need(3); irq = 0; break;
         case 0x8F: need(3); base = c[1]; break;
         case 0x93: need(2); fallback = c[1]; break;
         case 0x12: case 0x17: need(4); break;
-        case 0x07: need(3); break;
+        case 0x07: need(3); break; case 0x15: need(4); if (mode != RX) fault("level without reception"); break;
+        case 0x82: need(4); if (!antenna) fault("antenna switch not set"); mode = RX; free = t + 100000; break;
         case 0x96: need(2); if (mode != RC) fault("regulator not in RC standby"); break; case 0x95: need(5); break; case 0x98: need(3); if (mode != RC) fault("image calibration not in RC standby"); break; case 0x8A: need(2); break;
         case 0x0D: for (size_t i = 3; i < c.size(); i++) reg[((c[1] << 8 | c[2]) + int(i) - 3) & 4095] = c[i]; break;
         case 0x1D: break;

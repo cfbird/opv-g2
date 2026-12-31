@@ -12,25 +12,25 @@ no such callsign
 > call bad!
 no such callsign
 > freq nan
-call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id      The button, or in a test any key, stops.
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT      The button, or in a test any key, stops.
 > freq inf
-call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id      The button, or in a test any key, stops.
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT      The button, or in a test any key, stops.
 > freq 146.52
 no: 902.1 to 927.9 MHz
 > freq 918.5
 918.5000 MHz
 > power nan
-call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id      The button, or in a test any key, stops.
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT      The button, or in a test any key, stops.
 > power 17 yes
 no: -9 to 16 dBm
 > power 10
 above -5 dBm add yes: the amplifier would make about 30 dBm of it. Is there an antenna, and what is near it?
 > power 10 yes extra
-call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id      The button, or in a test any key, stops.
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT      The button, or in a test any key, stops.
 > power -5
 -5 dBm at the chip
 > test nan
-call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id      The button, or in a test any key, stops.
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT      The button, or in a test any key, stops.
 > test 251
 no: 0.1 to 250 seconds at this power
 > test 0.12
@@ -83,6 +83,40 @@ no: 0.1 to 60 seconds at this power
 > id
 callsign sent, transmitter off
   AIR Morse, 21 signs, 16 dBm
+> recorded
+nothing recorded
+> piece 0 10
+no: there are 0 bytes, at most 4096 at a time
+> record
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT      The button, or in a test any key, stops.
+> record 0
+no: 0.1 to 30 seconds
+> record 31
+no: 0.1 to 30 seconds
+> record nan
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT      The button, or in a test any key, stops.
+> record 1 156
+no: filters are 117, 187, 234, 373 and 467 kHz
+> record 1
+listening for 1.0 s: 918500000 Hz, tuned 25000 Hz below, filter 187 kHz, 400000 samples a second, -90.0 dBm in the filter
+recorded: bytes 100000 rate 400000 below 25000 hz 918500000 filter 187 dbm -90.0 late 0 worst 8 full 0 slips 0 phase 2 sure 100 before 4 after 0 tries 3
+> recorded
+recorded: bytes 100000 rate 400000 below 25000 hz 918500000 filter 187 dbm -90.0 late 0 worst 8 full 0 slips 0 phase 2 sure 100 before 4 after 0 tries 3
+> piece 99990 10
+piece 99990 10 ecf7f622
+> piece 99991 10
+no: there are 100000 bytes, at most 4096 at a time
+> piece 0 4097
+no: there are 100000 bytes, at most 4096 at a time
+> piece 0 0
+no: there are 100000 bytes, at most 4096 at a time
+> piece 100000 1
+no: there are 100000 bytes, at most 4096 at a time
+> record .5 467
+listening for 0.5 s: 918500000 Hz, tuned 62500 Hz below, filter 467 kHz, 1000000 samples a second, -90.0 dBm in the filter
+recorded: bytes 125000 rate 1000000 below 62500 hz 918500000 filter 467 dbm -90.0 late 0 worst 8 full 0 slips 0 phase 2 sure 100 before 6 after 0 tries 3
+> recorded
+recorded: bytes 125000 rate 1000000 below 62500 hz 918500000 filter 467 dbm -90.0 late 0 worst 8 full 0 slips 0 phase 2 sure 100 before 6 after 0 tries 3
 > test 5
 sending: 918.5000 MHz, 16 dBm at the chip, about 35 with the amplifier, packets
 1 frames, 0 late, at least 0 us left, stopped

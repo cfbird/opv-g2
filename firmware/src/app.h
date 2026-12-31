@@ -6,11 +6,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include "phone.h"
-struct Link { virtual int read() = 0; virtual void print(const char* s) = 0; virtual ~Link() {} };       // read: -1 if nothing is there
+struct Link { virtual int read() = 0; virtual void print(const char* s) = 0; virtual void bytes(const uint8_t*, uint32_t) {} virtual ~Link() {} };       // read: -1 if nothing is there
 class App {
 public:
     // Power of the SX1262 in dBm.  The amplifier adds 20 dB; 16 gives 35 dBm, more would only be distortion (https://wiki.uniteng.com/meshtastic/station-g2).  On ordinary USB (5 V) the amplifier has no supply, and very little comes out.
-    static constexpr int LOWEST = -9, FREE = -5, HIGHEST = 16, COOL = 10, SECONDS = 250, HOT = 60;      // above FREE only with yes; above COOL (1 watt) at most HOT seconds, because nobody has tried how warm it gets
+    static constexpr int LOWEST = -9, FREE = -5, HIGHEST = 16, COOL = 10, SECONDS = 250, HOT = 60, EAR = 30;      // above FREE only with yes; above COOL (1 watt) at most HOT seconds, because nobody has tried how warm it gets
     static constexpr int64_t PAUSE = 15000000, DUE = 440000000;               // the phone's callsign in Morse: after so long without talking, and at the latest after an over that ends so long after the last one.  The rule is 10 minutes: 440 s + 15 s pause + 120 s over + 14 s Morse
     App(Port& port, Link& l) : phone(port), p(port), r(port), link(l) {}
     Phone phone;
@@ -32,7 +32,7 @@ private:
             good++; return true;
         }
     };
-    void say(const char* f, ...) __attribute__((format(printf, 2, 3))) { char b[200]; va_list v; va_start(v, f); vsnprintf(b, sizeof b, f, v); va_end(v); link.print(b); }
+    void say(const char* f, ...) __attribute__((format(printf, 2, 3))) { char b[300]; va_list v; va_start(v, f); vsnprintf(b, sizeof b, f, v); va_end(v); link.print(b); }
     bool ready() {
         if (!call[0]) { say("no: give your callsign first (call N0CALL)\n"); return false; }
         if (!r.begin(hz, dbm)) { say("no: the radio chip is not ready (answers %d, errors %x)\n", r.ok, r.bad); r.p.reset(true); return false; }
@@ -58,19 +58,41 @@ private:
     void sign() { const int before = phone.state; phone.state = Phone::CALLSIGN; const bool done = r.begin(hz, dbm) && name(); r.p.reset(true); if (done) owed = 0; else last = p.now(); phone.flush(); phone.state = before; }      // the frequency, power and callsign of the transmissions it belongs to: whatever changes them calls this first
     bool set(const char* s) { char c[10]; size_t l = strlen(s); if (l > 9) return false; for (size_t i = 0; i <= l; i++) c[i] = s[i] >= 'a' && s[i] <= 'z' ? char(s[i] - 32) : s[i]; uint8_t i6[6]; if (!opv::callsign(c, i6)) return false; if (owed && strcmp(c, call)) sign(); memcpy(id, i6, 6); memcpy(call, c, l + 1); phone.known = true; return true; }
     bool name() { int k = sender::morse(r, call, dbm); say(k > 0 ? "callsign sent, transmitter off\n" : k == 0 ? "callsign broken off with the button, transmitter off\n" : "THE CHIP DOES NOT ANSWER, held in reset\n"); return k >= 0; }
+    // Receiving: the signs of I and Q as they come from the chip are kept in the G2's memory and then fetched in pieces.  The chip is tuned a sixteenth of the sample rate below the station, where the multiples that a one-bit signal has do no harm.
+    struct Filter { int khz; uint8_t code; int step; };                      // width; its number in the data sheet; clocks (16 MHz) for one sample, as measured by sx1262-re (exp16_bits.py; its notes call the filters 0x12 and 0x11 156 and 312 kHz, in the data sheet they are 187.2 and 373.6)
+    void record(double seconds, int khz) {
+        static constexpr Filter F[] = { { 117, 0x0B, 64 }, { 187, 0x12, 40 }, { 234, 0x0A, 32 }, { 373, 0x11, 20 }, { 467, 0x09, 16 } }; const Filter* f = nullptr; for (auto& x : F) if (x.khz == khz) f = &x;
+        if (!f) { say("no: filters are 117, 187, 234, 373 and 467 kHz\n"); return; }
+        const int rate = 16000000 / f->step, below = rate / 16; heard = nullptr; have = 0;
+        if (!r.begin(double(hz) - below, LOWEST)) { say("no: the radio chip is not ready (answers %d, errors %x)\n", r.ok, r.bad); r.p.reset(true); return; }
+        const int before = phone.state; phone.state = Phone::LISTENING; r.listen(f->code); const double dbm_in = r.level(); r.pins();
+        if (!r.ok) { r.p.reset(true); phone.state = before; say("no: the radio chip does not answer\n"); return; }
+        say("listening for %.1f s: %d Hz, tuned %d Hz below, filter %d kHz, %d samples a second, %.1f dBm in the filter\n", seconds, int(hz), below, khz, rate, dbm_in); p.until(p.now() + 30000, false);              // so that the line gets out: USB sleeps while the G2 listens
+        Signs s; heard = p.signs(uint32_t(seconds * rate / 4) * 4, f->step, s); r.p.reset(true); have = heard ? s.samples / 4 : 0; phone.flush(); phone.state = before;
+        snprintf(about, sizeof about, "recorded: bytes %u rate %d below %d hz %d filter %d dbm %.1f late %u worst %u full %u slips %u phase %d sure %d before %u after %u tries %u%s%s\n", unsigned(have), rate, below, int(hz), khz, dbm_in, unsigned(s.late), unsigned(s.worst), unsigned(s.full), unsigned(s.slips), s.phase, s.sure, unsigned(s.before), unsigned(s.after), unsigned(s.tries), s.fault ? " FAULT " : "", s.fault ? s.fault : ""); say("%s", about);
+    }
+    void piece(uint32_t at, uint32_t n) {                                    // "piece AT COUNT CRC-32", then the bytes
+        if (!heard || !n || n > 4096 || at >= have || n > have - at) { say("no: there are %u bytes, at most 4096 at a time\n", unsigned(have)); return; }
+        uint32_t c = 0xFFFFFFFF; for (uint32_t i = 0; i < n; i++) { c ^= heard[at + i]; for (int b = 0; b < 8; b++) c = c >> 1 ^ (c & 1 ? 0xEDB88320 : 0); }
+        say("piece %u %u %08x\n", unsigned(at), unsigned(n), unsigned(~c)); link.bytes(heard + at, n);
+    }
     static bool number(const char* s, double& v) { char* e; v = strtod(s, &e); return e != s && !*e && std::isfinite(v); }
     void run() {
         char* w[5] = {}; int k = 0; for (char* s = strtok(line, " "); s && k < 5; s = strtok(nullptr, " ")) w[k++] = s;
         if (!k) return;
-        auto is = [&](int i, const char* s) { return w[i] && !strcmp(w[i], s); }; double v; if (owed && (is(0, "freq") || is(0, "power") || is(0, "test") || is(0, "frames"))) sign();
+        auto is = [&](int i, const char* s) { return w[i] && !strcmp(w[i], s); }; double v; if (owed && (is(0, "freq") || is(0, "power") || is(0, "test") || is(0, "frames") || is(0, "record"))) sign();
         if (is(0, "call") && k == 2) { if (set(w[1])) say("callsign %s\n", call); else say("no such callsign\n"); }
         else if (is(0, "freq") && k == 2 && number(w[1], v)) { if (!(v >= 902.1 && v <= 927.9)) { say("no: 902.1 to 927.9 MHz\n"); return; } hz = uint32_t(v * 1e6 + .5); say("%.4f MHz\n", v); }
         else if (is(0, "power") && (k == 2 || (k == 3 && is(2, "yes"))) && number(w[1], v)) { if (!(v >= LOWEST && v <= HIGHEST) || v != int(v)) say("no: %d to %d dBm\n", LOWEST, HIGHEST); else if (v > FREE && k == 2) say("above %d dBm add yes: the amplifier would make about %d dBm of it. Is there an antenna, and what is near it?\n", FREE, int(v) + 20 > 35 ? 35 : int(v) + 20); else { dbm = int(v); say("%d dBm at the chip\n", int(dbm)); } }
         else if (is(0, "test") && (k == 2 || (k == 3 && is(2, "endless"))) && number(w[1], v)) { if (!(v >= .1 && v * 25 <= limit())) { say("no: 0.1 to %d seconds at this power\n", limit() / 25); return; } if (!ready()) return; int m = int(v * 25 + .5); Tests s(*this, uint32_t(m)); send(s, k == 3, m); }
         else if (is(0, "frames") && (k == 1 || (k == 2 && is(1, "endless")))) { if (!ready()) return; say("go\n"); Frames s(*this); send(s, k == 2, limit()); say("%d frames taken, %s\n", s.good, s.end); while (link.read() >= 0) {} }
+        else if (is(0, "record") && (k == 2 || (k == 3 && atoi(w[2]) > 0)) && number(w[1], v)) { if (!(v >= .1 && v <= EAR)) { say("no: 0.1 to %d seconds\n", EAR); return; } record(v, k == 3 ? atoi(w[2]) : 187); }
+        else if (is(0, "recorded") && k == 1) say("%s", have ? about : "nothing recorded\n");
+        else if (is(0, "piece") && k == 3) piece(uint32_t(strtoul(w[1], nullptr, 10)), uint32_t(strtoul(w[2], nullptr, 10)));
         else if (is(0, "id") && k == 1) { if (ready()) { name(); r.p.reset(true); } }
         else if (is(0, "status") && k == 1) { bool good = r.begin(hz, dbm); say("callsign %s, %.4f MHz, %d dBm at the chip, radio chip %s (errors %x)\n", call[0] ? call : "none", hz / 1e6, int(dbm), good ? "ready" : "NOT READY", r.bad); r.p.reset(true); }
-        else say("call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id      The button, or in a test any key, stops.\n");
+        else say("call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT      The button, or in a test any key, stops.\n");
     }
+    const uint8_t* heard = nullptr; uint32_t have = 0; char about[300] = "";      // the last recording
     Port& p; Radio r; Link& link; char line[80]; size_t n = 0; bool over = false; char call[10] = ""; uint8_t id[6] = {}; std::atomic<uint32_t> hz { 925100000 }; std::atomic<int> dbm { LOWEST }; int64_t owed = 0, last = 0;      // when the phone's first transmission without a callsign in Morse began; when its last one ended
 };

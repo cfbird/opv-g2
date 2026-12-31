@@ -5,12 +5,13 @@
 #include <esp_task_wdt.h>
 #include <esp_timer.h>
 #include <soc/gpio_struct.h>
+#include "ear.h"
 #include "web.h"
 namespace {
 constexpr int CS = 11, SCLK = 12, MOSI_ = 13, MISO_ = 14, RST = 21, BUSY = 47, DIO1 = 48, BUTTON = 38;      // as in Meshtastic's station_common.h
 SPIClass bus(FSPI); portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
 struct Board : Port, Link {
-    bool locked = false;
+    bool locked = false; ear::Ear radio_ear; uint32_t told = 0;
     void begin() {
         digitalWrite(CS, HIGH); pinMode(CS, OUTPUT); digitalWrite(CS, HIGH); pinMode(RST, OUTPUT); digitalWrite(RST, LOW);      // the radio stays in reset until it is needed
         pinMode(BUSY, INPUT); pinMode(DIO1, INPUT); pinMode(BUTTON, INPUT_PULLUP); bus.begin(SCLK, MISO_, MOSI_, -1); bus.beginTransaction(SPISettings(8000000, MSBFIRST, SPI_MODE0));
@@ -27,9 +28,12 @@ struct Board : Port, Link {
     }
     bool stop() override { return !digitalRead(BUTTON); }
     int read() override { return Serial.read(); }
-    void print(const char* s) override { Serial.print(s); }
+    void print(const char* s) override { Serial.print(s); told = millis() | 1; }
+    void bytes(const uint8_t* d, uint32_t n) override { const uint32_t t = millis(); while (n && millis() - t < 1000) { const size_t k = Serial.write(d, n < 256 ? n : 256); d += k; n -= uint32_t(k); if (!k) delay(1); } }
+    void push() { if (told && millis() - told > 20) { (void)bool(Serial); if (millis() - told > 1000) told = 0; } }                 // a line can get stuck in the USB buffer until the next one; asking for the connection sets it going
+    const uint8_t* signs(uint32_t want, int step, Signs& s) override { return radio_ear.take(MISO_, BUSY, BUTTON, want, step, s); }
 } board;
 App app(board, board); bool wifi = false;
 }
 void setup() { board.begin(); Serial.setRxBufferSize(16384); Serial.begin(115200); Serial.setTxTimeoutMs(20); wifi = web::begin(app); esp_task_wdt_init(2, true); esp_task_wdt_add(nullptr); }                    // a program that hangs starts again after 2 seconds, and that puts the radio in reset
-void loop() { static bool met = false; if (Serial && !met) { met = true; app.hello(); board.print(wifi ? "Wi-Fi G2-OPV, page https://192.168.4.1\n" : "NO WI-FI\n"); } app.poll(); board.now(); delay(1); }
+void loop() { static bool met = false; if (Serial && !met) { met = true; app.hello(); board.print(wifi ? "Wi-Fi G2-OPV, page https://192.168.4.1\n" : "NO WI-FI\n"); } app.poll(); board.push(); board.now(); delay(1); }
