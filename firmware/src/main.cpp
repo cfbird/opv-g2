@@ -4,6 +4,7 @@
 #include <SPI.h>
 #include <esp_task_wdt.h>
 #include <esp_timer.h>
+#include <hal/usb_serial_jtag_ll.h>
 #include <soc/gpio_struct.h>
 #include "ear.h"
 #include "web.h"
@@ -29,8 +30,8 @@ struct Board : Port, Link {
     bool stop() override { return !digitalRead(BUTTON); }
     int read() override { return Serial.read(); }
     void print(const char* s) override { Serial.print(s); told = millis() | 1; }
-    void bytes(const uint8_t* d, uint32_t n) override { const uint32_t t = millis(); while (n && millis() - t < 1000) { const size_t k = Serial.write(d, n < 256 ? n : 256); d += k; n -= uint32_t(k); if (!k) delay(1); } }
-    void push() { if (told && millis() - told > 20) { (void)bool(Serial); if (millis() - told > 1000) told = 0; } }                 // a line can get stuck in the USB buffer until the next one; asking for the connection sets it going
+    void bytes(const uint8_t* d, uint32_t n) override { const uint32_t t = millis(); while (n && millis() - t < 1000) { const size_t k = Serial.write(d, n < 256 ? n : 256); d += k; n -= uint32_t(k); if (!k) delay(1); } told = millis() | 1; }
+    void push() { if (told && millis() - told > 5) { usb_serial_jtag_ll_txfifo_flush(); usb_serial_jtag_ll_ena_intr_mask(USB_SERIAL_JTAG_INTR_SERIAL_IN_EMPTY); if (millis() - told > 200) told = 0; } }      // the end of an answer can get stuck in the USB buffer until the next one: seen on the board, 2 of 60 times.  This wakes the interrupt that sends it
     const uint8_t* signs(uint32_t want, int step, Signs& s) override { return radio_ear.take(MISO_, BUSY, BUTTON, want, step, s); }
 } board;
 App app(board, board); bool wifi = false;

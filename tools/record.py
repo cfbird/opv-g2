@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: CERN-OHL-W-2.0
 """Records what the Station G2 itself hears, as one-bit I/Q, and decodes it.   record.py NAME [freq=925.1] [seconds=5] [filter=187] [port=/dev/ttyACM0]      Receives only.
-   record.py NAME file=1       works on NAME.signs again, without the G2
+   record.py NAME file=1       works on NAME.signs again, without the G2      file=again: fetches the last recording once more
 Writes NAME.signs (as from the G2, 4 samples to a byte), NAME.txt (its rate and tuning), and NAME.i16: 2.168 MS/s with the station at +300 kHz, as hear.py file= wants it.  filter: 117, 187, 234, 373 or 467 kHz"""
 import os, re, select, subprocess, sys, time, zlib
 from fractions import Fraction
@@ -27,18 +27,22 @@ class Ears(G2):
         self.text += d; return True
     def say(self, c): os.write(self.f, c.encode() + b"\n")
     def fetch(self, n):
-        out = b""; again = 0
+        """In pieces with a checksum.  Now and then the last 64 bytes of an answer stay in the G2's USB buffer until it has something else to say; "piece 0 0" makes it say something"""
+        out = b""; again = nudges = 0; shown = time.time()
         while len(out) < n:
-            k = min(4096, n - len(out)); self.say(f"piece {len(out)} {k}"); l = self.line((f"piece {len(out)} {k} ", "no: "), 2); e = time.time() + 2
-            if l and l.startswith("piece"):
-                while len(self.text) < k and time.time() < e: self.take(.1)
-                d, self.text = self.text[:k], self.text[k:]
-                if len(d) == k and zlib.crc32(d) == int(l.split()[3], 16): out += d; continue
-            again += 1; e = time.time() + 1                                   # something came in between: once more
-            while self.take(.1) and time.time() < e: pass
-            self.text = b""
-            if again > 200: sys.exit("the pieces do not come through")
-        print(f"   fetched {n} bytes" + (f", {again} pieces twice" if again else "")); return out
+            k = min(4096, n - len(out)); head = b"piece %d %d " % (len(out), k); self.say(head.decode().strip()); e = time.time() + 2; heard = time.time(); d = None
+            while time.time() < e:
+                p = self.text.find(head); q = self.text.find(b"\n", p) if p >= 0 else -1
+                if q >= 0 and len(self.text) > q + k: d = self.text[q + 1:q + 1 + k]; crc = self.text[p:q].split()[3]; self.text = self.text[q + 1 + k:]; break
+                if self.take(.02): heard = time.time()
+                elif time.time() - heard > .06: self.say("piece 0 0"); nudges += 1; heard = time.time()
+            if d is not None and zlib.crc32(d) == int(crc, 16): out += d
+            else:
+                again += 1                                                    # something came in between: once more
+                while self.take(.1) and time.time() < e + 1: pass
+                self.text = b""
+                if again > 200: sys.exit("the pieces do not come through")
+        print(f"   fetched {n} bytes in {time.time() - shown:.1f} s" + (f", {again} pieces twice" if again else "") + (f", {nudges} nudges" if nudges else "")); return out
 def unpack(b): b = np.frombuffer(b, np.uint8); s = (b[:, None] >> np.array([0, 2, 4, 6]) & 3).ravel(); return ((s & 1) * 2. - 1 + 1j * ((s >> 1) * 2. - 1)).astype(np.complex64)
 def convert(z, rate, below):
     """Mixes the station to the middle, changes the rate to FS, and puts it at +300 kHz"""
@@ -50,7 +54,9 @@ def look(z, rate, below):
     print(f"   within 27 kHz of the station {100 * b(below):.0f} % of the power, on the mirrored side {100 * b(-below):.0f} %; strongest line at {(f[a] - below) / 1e3:+.1f} kHz from it; mean of I {z.real.mean():+.3f}, of Q {z.imag.mean():+.3f}")
 if __name__ == "__main__":
     o = dict(x.split("=", 1) for x in sys.argv[1:] if "=" in x); name = next((x for x in sys.argv[1:] if "=" not in x), None) or sys.exit(__doc__)
-    if o.get("file") != "1":
+    if o.get("file") == "again":                                             # what the G2 still has from the last time
+        g = Ears(o.get("port", "/dev/ttyACM0")); g.say("recorded"); l = g.line(("recorded: ", "nothing"), 3); print("  ", l or "no answer"); m = re.match(r"recorded: bytes (\d+) ", l or "") or sys.exit(1); d = g.fetch(int(m[1])); open(name + ".signs", "wb").write(d); open(name + ".txt", "w").write(l + "\n")
+    elif o.get("file") != "1":
         if os.path.exists(name + ".signs"): sys.exit(name + ".signs exists already")
         g = Ears(o.get("port", "/dev/ttyACM0")); sec = float(o.get("seconds", 5)); g.say(f"freq {float(o.get('freq', 925.1))}"); l = g.line((f"{float(o.get('freq', 925.1)):.4f} MHz", "no: "), 20); print("  ", l)
         if not l or l.startswith("no"): sys.exit(1)

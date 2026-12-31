@@ -10,7 +10,7 @@ Firmware that turns a [Station G2](https://wiki.uniteng.com/meshtastic/station-g
 | Ten seconds of recorded speech, the same way | 244 of 244 frames, byte for byte |
 | Callsign in Morse after every transmission | clean, read off the recording |
 | **A phone as the microphone, over the G2's own Wi-Fi** | works: a phone's voice over a few metres to a B210, 283 of 283 frames in 11 s, and the callsign in Morse after it. With the signal only 3 to 5 dB above the noise, 9 of 178 and 7 of 541 frames were lost |
-| **The G2 as a receiver**, with one-bit samples from an undocumented register | works on the computer only (simulated chip); **not on the board yet** |
+| **The G2 as a receiver**: it records one-bit samples from an undocumented register, a computer decodes them. Test frames from a USRP B210 in the same room, on 925.1 MHz | **200 of 200**, bit for bit; none of 200 when the B210 sent 10 dB less |
 
 Both live tests were a few metres indoors at the chip's lowest power, with the G2's amplifier switched off. They say nothing about range.
 
@@ -41,7 +41,7 @@ Next to this project belong [dvbs2-fpga](https://github.com/cfbird/dvbs2-fpga) (
 
 **With a phone:** join the network G2-OPV and open https://192.168.4.1. `~/.config/g2-opv` has a picture with a code for each. The browser warns once, because the certificate is home-made. If the phone prefers its mobile data, switch that off. It needs a browser that can make Opus itself (WebCodecs `AudioEncoder`): recent Chrome on Android, or Safari from iOS 26. Safari may also refuse the live connection to a home-made certificate; not tried.
 
-**The G2 as a receiver** (new, not tried on the board): `python3 tools/record.py NAME seconds=10` has the G2 record what it hears, up to 30 seconds, fetches it and decodes it. It transmits nothing. `tools/send.py` makes a B210 send something to hear. [How it works](docs/sx1262.md#the-g2-as-a-receiver).
+**The G2 as a receiver**: `python3 tools/record.py NAME seconds=10` has the G2 record what it hears, up to 30 seconds, fetches it and decodes it. It transmits nothing. `tools/send.py` makes a B210 send something to hear. [How it works](docs/sx1262.md#the-g2-as-a-receiver).
 
 **Listening:** `python3 tools/hear.py` receives with a B210 and plays each transmission when it is over. `iq=FILE` also keeps everything the B210 hears, the Morse included; `file=FILE` plays it again.
 

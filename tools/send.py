@@ -4,6 +4,7 @@
 Without SEND it only makes the file (2.168 MS/s, the station at +300 kHz) and transmits nothing.  frames: 134 bytes each, for example from hear.py save=; otherwise ORI's test frames.  A licence is needed, and gain is limited to 45."""
 import os, subprocess, sys
 import numpy as np
+from scipy.signal import fftconvolve
 import where
 FS = 2168000; HIGHEST = 45
 CODE = dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/-", ".- -... -.-. -.. . ..-. --. .... .. .--- -.- .-.. -- -. --- .--. --.- .-. ... - ..- ...- .-- -..- -.-- --.. ----- .---- ..--- ...-- ....- ..... -.... --... ---.. ----. -..-. -....-".split()))
@@ -12,7 +13,7 @@ def morse(call, wpm=18):
     for c in call:
         for s in CODE[c]: x += [np.ones(dit * (3 if s == "-" else 1)), np.zeros(dit)]
         x += [np.zeros(2 * dit)]
-    r = np.sin(np.linspace(0, np.pi / 2, FS // 200)) ** 2; return np.convolve(np.concatenate(x), np.diff(r, prepend=0), "same")          # soft edges, 5 ms
+    r = np.sin(np.linspace(0, np.pi / 2, FS // 200)) ** 2; return fftconvolve(np.concatenate(x), np.diff(r, prepend=0), "same")          # soft edges, 5 ms
 if __name__ == "__main__":
     o = dict(x.split("=", 1) for x in sys.argv[1:] if "=" in x); a = [x for x in sys.argv[1:] if "=" not in x and x != "SEND"]
     if len(a) != 2 or not all(c in CODE for c in a[0].upper()) or len(a[0]) < 3: sys.exit(__doc__)
