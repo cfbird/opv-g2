@@ -9,6 +9,9 @@
 #include <soc/gpio_struct.h>
 #include "ear.h"
 #include "web.h"
+#ifdef G2_SELFTEST
+#include "selftest.h"
+#endif
 namespace {
 constexpr int CS = 11, SCLK = 12, MOSI_ = 13, MISO_ = 14, RST = 21, BUSY = 47, DIO1 = 48, BUTTON = 38;      // as in Meshtastic's station_common.h
 SPIClass bus(FSPI); portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
@@ -51,11 +54,14 @@ struct Board : Port, Link {
     uint32_t left() override { return heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT); }
     uint8_t* room(uint32_t n) override { return radio_ear.space(n); }
     void* fast(size_t n) override { return heap_caps_malloc(n, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT); }
-    void unfast(void* m) override { heap_caps_free(m); }
     uint32_t (*ticks())() override { return [] { return uint32_t(ESP.getCycleCount()); }; }
     const uint8_t* signs(uint32_t want, int step, Signs& s) override { return radio_ear.take(MISO_, BUSY, BUTTON, want, step, s); }
 } board;
 App app(board, board); bool wifi = false;
 }
-void setup() { board.begin(); usb::begin(); wifi = web::begin(app); esp_task_wdt_init(2, true); esp_task_wdt_add(nullptr); }                    // a program that hangs starts again after 2 seconds, and that puts the radio in reset
-void loop() { static bool met = false; if (usb::there && !met) { met = true; app.hello(); board.print(wifi ? "Wi-Fi G2-OPV, page https://192.168.4.1\n" : "NO WI-FI\n"); } app.poll(); board.now(); delay(1); }
+void setup() { board.begin(); usb::begin(); board.radio_ear.reserve(); app.reserve(); wifi = web::begin(app); esp_task_wdt_init(2, true); esp_task_wdt_add(nullptr); disableCore0WDT(); }                    // a program that hangs starts again after 2 seconds, and that puts the radio in reset.  Only this core, which has the transmitter: on the other one two encrypted greetings in a row can take longer
+void loop() { static bool met = false; if (usb::there && !met) { met = true; app.hello(); board.print(wifi ? "Wi-Fi G2-OPV, page https://192.168.4.1\n" : "NO WI-FI\n"); } app.poll(); board.now(); delay(1);
+#ifdef G2_SELFTEST
+    static int step = 0; if (!step && usb::there) { step = 1; xTaskCreatePinnedToCore(selftest::run, "selftest", 12288, nullptr, 1, nullptr, 0); } if (step == 1 && selftest::ready) { step = 2; board.print(selftest::report); board.print("selftest over\n"); }
+#endif
+}

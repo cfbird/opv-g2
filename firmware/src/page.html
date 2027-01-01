@@ -1,27 +1,33 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>G2 voice</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>G2 voice</title><link rel="icon" href="data:,">
 <!-- SPDX-License-Identifier: CERN-OHL-W-2.0 -->
 <style>
 :root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:flex;flex-direction:column;gap:14px;padding:18px;background:#14171a;color:#e8eaed;font:17px/1.4 system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 h1{font-size:19px;margin:0}#facts{color:#a4abb3}label{display:flex;gap:10px;align-items:center}input{flex:1;min-width:0;font:inherit;padding:10px;border-radius:8px;border:1px solid #4a525b;background:#1f2429;color:inherit;text-transform:uppercase}
 button{font:inherit;border:0;border-radius:14px;color:#fff;background:#2f6fd0;padding:14px}button:disabled{background:#39414a;color:#a4abb3}
-#talk{flex:1;min-height:220px;font-size:30px;font-weight:700;touch-action:none}#talk.air{background:#c62f2f}#level{height:12px;border-radius:6px;background:#262c32;overflow:hidden}#level i{display:block;height:100%;width:0;background:#4caf7a}#say{min-height:3em}
+#talk{flex:1;min-height:220px;font-size:30px;font-weight:700;touch-action:none}#talk.air{background:#c62f2f}#level{height:12px;border-radius:6px;background:#262c32;overflow:hidden}#level i{display:block;height:100%;width:0;background:#4caf7a}#level.rx i{background:#e0a030}#say{min-height:3em}#ear{background:#39414a}#ear.on{background:#8a5a12}#who{min-height:1.4em;font-size:20px;font-weight:600}
 </style>
 <h1>Station G2, Opulent Voice</h1>
 <label>Callsign <input id="call" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
 <button id="start">Use this callsign and the microphone</button>
+<button id="ear" aria-pressed="false">Listen</button>
+<div id="who" role="status">Not listening.</div>
 <div id="level"><i></i></div>
 <button id="talk" disabled>Hold to talk</button>
 <div id="say" role="status">Not connected.</div><div id="facts"></div>
 <script>
 const $=i=>document.getElementById(i),S=["Ready.","On the air.","The G2 is sending your callsign in Morse. Wait a moment.","Time is up (2 minutes). Let go, then press again.","The G2 has no valid callsign.","The G2's radio chip does not answer.","Stopped with the button on the G2.","No sound reached the G2.","The G2 is receiving. Wait until it is done."];
+const OPUS={codec:"opus",sampleRate:48000,numberOfChannels:1};
+let ear=false,asked=0,busy=false,out,play,dec,hearing=false,got,late;                  // listening
 let ws,ctx,finger=null,mic=false,held=false,quiet=0,sent=0,odd=0,open=false,later;
 const say=t=>$("say").textContent=t,ready=()=>$("talk").disabled=!(mic&&open);
 try{$("call").value=localStorage.call||""}catch(e){}
 function connect(){
   ws=new WebSocket("wss://"+location.host+"/ws");ws.binaryType="arraybuffer";
-  ws.onopen=()=>{open=true;ready();if(mic)ws.send("c "+$("call").value.trim());say(mic?"Ready.":"Connected. Type your callsign and allow the microphone.")};
-  ws.onclose=()=>{open=false;release();$("talk").classList.remove("air");ready();say("No connection to the G2. Trying again.");setTimeout(connect,1500)};
-  ws.onmessage=m=>{quiet=0;let s;try{s=JSON.parse(m.data)}catch(e){return}$("talk").classList.toggle("air",s.state==1);if(mic)say(S[s.state]||"?");
+  ws.onopen=()=>{open=true;quiet=0;ready();if(mic)ws.send("c "+$("call").value.trim());if(ear){asked=Date.now();ws.send("l1")}say(mic?"Ready.":"Connected. To talk, type your callsign and allow the microphone. To listen, touch Listen.")};
+  ws.onclose=()=>{open=false;over();release();$("talk").classList.remove("air");ready();say("No connection to the G2. Trying again.");setTimeout(connect,1500)};
+  ws.onmessage=m=>{quiet=0;if(typeof m.data!="string"){sound(m.data);return}let s;try{s=JSON.parse(m.data)}catch(e){return}if("from" in s){station(s);return}
+    if(ear&&!s.ear&&Date.now()-asked>1500){over();silence();ear=false;mark();who("The G2 has stopped listening.")}
+    $("talk").classList.toggle("air",s.state==1);if(mic)say(S[s.state]||"?");
     $("facts").textContent=`${(s.hz/1e6).toFixed(4)} MHz, ${s.dbm} dBm at the chip. Last time: ${s.sent} frames, ${s.gaps} without sound.`+(odd?` ${odd} sound packets had the wrong size.`:"")}
 }
 setInterval(()=>{if(open){if(++quiet>8){quiet=0;open=false;ready();ws.close();return}ws.send("?")}},400);
@@ -38,15 +44,51 @@ async function start(){
     const m=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:false,noiseSuppression:true,autoGainControl:true}}),a=ctx;
     await a.audioWorklet.addModule(URL.createObjectURL(new Blob([`registerProcessor("cut",class extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(1920);this.n=0}process(i){const x=i[0][0];if(x)for(const v of x){this.b[this.n++]=v;if(this.n==1920){this.port.postMessage(this.b.slice());this.n=0}}return true}})`],{type:"text/javascript"})));
     const e=new AudioEncoder({error:x=>{mic=false;drop();release();ready();say("The sound encoder stopped: "+x.message)},output:c=>{const b=new Uint8Array(c.byteLength);c.copyTo(b);if(b.length!=80){odd++;return}if(held&&open&&ws.bufferedAmount<2000){ws.send(b);sent++}}});e.configure(how);
-    let t=0;const w=new AudioWorkletNode(a,"cut");w.port.onmessage=({data:d})=>{let p=0;for(const v of d)p=Math.max(p,Math.abs(v));$("level").firstChild.style.width=Math.min(100,p*100)+"%";if(e.state=="configured"){const f=new AudioData({format:"f32-planar",sampleRate:48000,numberOfFrames:1920,numberOfChannels:1,timestamp:t,data:d});e.encode(f);f.close()}t+=40000};
-    const mute=a.createGain();mute.gain.value=0;a.createMediaStreamSource(m).connect(w).connect(mute).connect(a.destination);await a.resume();mic=true;$("start").textContent="Change the callsign";if(open)ws.send("c "+call);ready();if(navigator.wakeLock)navigator.wakeLock.request("screen").catch(()=>{});
+    let t=0;const w=new AudioWorkletNode(a,"cut");w.port.onmessage=({data:d})=>{let p=0;for(const v of d)p=Math.max(p,Math.abs(v));if(held||!hearing)bar(p);if(e.state=="configured"){const f=new AudioData({format:"f32-planar",sampleRate:48000,numberOfFrames:1920,numberOfChannels:1,timestamp:t,data:d});e.encode(f);f.close()}t+=40000};
+    const mute=a.createGain();mute.gain.value=0;a.createMediaStreamSource(m).connect(w).connect(mute).connect(a.destination);await a.resume();wake();mic=true;$("start").textContent="Change the callsign";if(open)ws.send("c "+call);ready();if(navigator.wakeLock)navigator.wakeLock.request("screen").catch(()=>{});
   }catch(x){mic=false;drop();ready();say("No microphone: "+x.message)}
 }
 const drop=()=>{if(ctx)ctx.close();ctx=null};
-const wake=()=>{if(ctx&&ctx.state!="running")ctx.resume()};
-function down(e){e.preventDefault();if($("talk").disabled||finger!==null&&held)return;finger=e.pointerId;clearTimeout(later);wake();try{$("talk").setPointerCapture(finger)}catch(x){}if(!held){held=true;ws.send("1")}$("talk").textContent="Talking"}
+const wake=()=>{for(const c of[ctx,out])if(c&&c.state!="running")c.resume()};
+function down(e){e.preventDefault();if($("talk").disabled||finger!==null&&held)return;finger=e.pointerId;clearTimeout(later);wake();over();silence();try{$("talk").setPointerCapture(finger)}catch(x){}if(!held){held=true;ws.send("1")}$("talk").textContent="Talking"}
 function release(){clearTimeout(later);finger=null;$("talk").textContent="Hold to talk";if(held){held=false;if(open)ws.send("0")}}
 function up(e){if(e.pointerId!==finger)return;finger=null;clearTimeout(later);$("talk").textContent="Hold to talk";later=setTimeout(release,120)}       // the last sound is still on its way through the encoder
-$("start").onclick=start;$("talk").onpointerdown=down;$("talk").addEventListener("lostpointercapture",up);for(const n of["pointerup","pointercancel"])window.addEventListener(n,up);
+// ---- Listening: 4 bytes number and 80 bytes Opus for every 40 ms, decoded here
+const who=t=>$("who").textContent=t,bar=(p,rx=false)=>{$("level").classList.toggle("rx",rx);$("level").firstChild.style.width=Math.min(100,p*100)+"%"};
+const mark=()=>{$("ear").classList.toggle("on",ear);$("ear").setAttribute("aria-pressed",ear);$("ear").textContent=ear?"Listening. Touch to stop":"Listen";who(ear?"Nobody is talking.":"Not listening.")};
+// Plays as soon as 0.24 s have come; if it runs dry in the middle, a little later from then on.  0: forget everything, 1: that was the last
+const PLAY=`registerProcessor("play",class extends AudioWorkletProcessor{
+constructor(){super();this.least=11520;this.top=0;this.k=0;this.clear();this.port.onmessage=({data:d})=>{if(d===0)this.clear();else if(d===1)this.go=this.have()>0;else{if(this.dry){this.dry=false;this.least=Math.min(this.least+3840,24000)}this.q.push(d);if(this.have()>48000)while(this.q.length>1&&this.have()>this.least){this.q.shift();this.at=0}if(this.have()>=this.least)this.go=true}}}
+clear(){this.q=[];this.at=0;this.go=this.dry=false}
+have(){return this.q.reduce((s,b)=>s+b.length,0)-this.at}
+process(i,o){const x=o[0][0];if(this.go)for(let k=0;k<x.length;k++){const b=this.q[0];if(!b){this.go=false;this.dry=true;break}x[k]=b[Math.floor(this.at)];this.top=Math.max(this.top,Math.abs(x[k]));this.at+=48000/sampleRate;if(this.at>=b.length){this.at-=b.length;this.q.shift()}}
+if(++this.k>=16){this.port.postMessage(this.top);this.k=this.top=0}return true}})`;
+async function listen(){
+  if(busy)return;if(ear){over();silence();ear=false;if(open)ws.send("l0");mark();return}
+  if(!window.AudioDecoder||!window.AudioWorkletNode){who("This browser cannot play it: it needs a recent Chrome or Safari.");return}
+  busy=true;try{
+    if(!out){const o=new AudioContext({sampleRate:48000});o.resume();await o.audioWorklet.addModule(URL.createObjectURL(new Blob([PLAY],{type:"text/javascript"})));play=new AudioWorkletNode(o,"play",{numberOfInputs:0,outputChannelCount:[1]});play.port.onmessage=({data:p})=>{if(hearing&&!held)bar(p,true)};play.connect(o.destination);out=o}else out.resume();
+    if(!(await AudioDecoder.isConfigSupported(OPUS)).supported)throw Error("no Opus");
+    ear=true;asked=Date.now();if(open)ws.send("l1");mark();if(navigator.wakeLock)navigator.wakeLock.request("screen").catch(()=>{})
+  }catch(x){who("The sound cannot be played: "+x.message)}busy=false
+}
+function silence(){if(dec&&dec.state!="closed")dec.close();dec=null;if(play)play.port.postMessage(0)}
+function fresh(){
+  silence();let next=null;const due=[];      // the numbers of what is in the decoder: browsers do not hand the times through, but what goes in first comes out first
+  const d=new AudioDecoder({error:()=>{},output:a=>{const n=due.shift(),b=new Float32Array(a.numberOfFrames);a.copyTo(b,{planeIndex:0,format:"f32-planar"});a.close();if(d!=dec||n===undefined)return;
+    if(next!==null&&n>next)for(let k=Math.min(10,n-next);k>0;k--)play.port.postMessage(new Float32Array(1920));next=n+1;play.port.postMessage(b,[b.buffer])}});      // silence for what was lost, so that the rest keeps its time
+  d.configure(OPUS);d.due=due;dec=d
+}
+function station(s){if(!ear||held)return;if(s.over){over(s);return}if(!hearing){fresh();got=0}hearing=true;who(s.from+" is talking")}
+function sound(m){
+  if(!ear||held||m.byteLength!=84)return;const n=new DataView(m).getUint32(0);clearTimeout(late);late=setTimeout(over,1500);      // should the end get lost
+  if(!hearing){fresh();hearing=true;got=0;who("Somebody is talking")}if(!dec||dec.state!="configured")fresh();got++;
+  dec.due.push(n);dec.decode(new EncodedAudioChunk({type:"key",timestamp:n*40000,data:new Uint8Array(m,4)}))
+}
+function over(s){
+  clearTimeout(late);if(!hearing)return;hearing=false;bar(0);if(dec&&dec.state=="configured"){const d=dec;d.flush().then(()=>{if(d==dec)play.port.postMessage(1)}).catch(()=>{})}
+  if(ear)who(s&&s.from?`Last: ${s.from}, ${(s.frames*.04).toFixed(0)} s, ${s.sounds?got+" of "+s.sounds+" sound packets arrived":"no sound in it"}.`:"Nobody is talking.")
+}
+$("ear").onclick=listen;$("start").onclick=start;$("talk").onpointerdown=down;$("talk").addEventListener("lostpointercapture",up);for(const n of["pointerup","pointercancel"])window.addEventListener(n,up);
 $("talk").oncontextmenu=e=>e.preventDefault();document.addEventListener("visibilitychange",()=>{if(document.hidden)release();else wake()});window.addEventListener("pagehide",release);connect();
 </script></html>

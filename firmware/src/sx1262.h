@@ -18,8 +18,7 @@ struct Port {
     virtual const uint8_t* signs(uint32_t, int, Signs& s) { s.fault = "not possible here"; return nullptr; }     // collects so many samples of so many clocks each (signs.h); the chip must be set up for it.  Valid until the next call
     virtual bool live(int, Listening&, Signs& s) { s.fault = "not possible here"; return false; }      // the same without an end: until enough() says so, or the button is pressed (then true)
     virtual uint8_t* room(uint32_t bytes) { static std::vector<uint8_t> v; v.assign(bytes, 0); return v.data(); }      // where signs() keeps them, for a recording that comes from elsewhere
-    virtual void* fast(size_t n) { return malloc(n); }                       // memory in the processor itself
-    virtual void unfast(void* m) { free(m); }
+    virtual void* fast(size_t n) { return malloc(n); }                       // memory in the processor itself, never given back
     virtual uint32_t left() { return 0; }                                    // how much of it is free
     virtual uint32_t (*ticks())() { return nullptr; }                        // the processor's own clock
     int64_t ended = 0;                                                       // when DIO1 was first seen; whoever waits for long has to look

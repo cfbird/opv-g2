@@ -12,25 +12,25 @@ no such callsign
 > call bad!
 no such callsign
 > freq nan
-call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | listen [all] | quiet      The button, or in a test any key, stops.
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | replay | listen [all] | quiet      The button, or in a test any key, stops.
 > freq inf
-call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | listen [all] | quiet      The button, or in a test any key, stops.
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | replay | listen [all] | quiet      The button, or in a test any key, stops.
 > freq 146.52
 no: 902.1 to 927.9 MHz
 > freq 918.5
 918.5000 MHz
 > power nan
-call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | listen [all] | quiet      The button, or in a test any key, stops.
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | replay | listen [all] | quiet      The button, or in a test any key, stops.
 > power 17 yes
 no: -9 to 16 dBm
 > power 10
 above -5 dBm add yes: the amplifier would make about 30 dBm of it. Is there an antenna, and what is near it?
 > power 10 yes extra
-call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | listen [all] | quiet      The button, or in a test any key, stops.
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | replay | listen [all] | quiet      The button, or in a test any key, stops.
 > power -5
 -5 dBm at the chip
 > test nan
-call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | listen [all] | quiet      The button, or in a test any key, stops.
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | replay | listen [all] | quiet      The button, or in a test any key, stops.
 > test 251
 no: 0.1 to 250 seconds at this power
 > test 0.12
@@ -88,13 +88,13 @@ nothing recorded
 > piece 0 10
 no: there are 0 bytes, at most 4096 at a time
 > record
-call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | listen [all] | quiet      The button, or in a test any key, stops.
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | replay | listen [all] | quiet      The button, or in a test any key, stops.
 > record 0
 no: 0.1 to 30 seconds
 > record 31
 no: 0.1 to 30 seconds
 > record nan
-call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | listen [all] | quiet      The button, or in a test any key, stops.
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | replay | listen [all] | quiet      The button, or in a test any key, stops.
 > record 1 156
 no: filters are 117, 187, 234, 373 and 467 kHz
 > record 1
@@ -130,14 +130,14 @@ listened for 0.0 s, -90.0 dBm in the filter: 0.0 % of one core, longest block 0 
 > quiet
 not listening
 > listen 5
-call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | listen [all] | quiet      The button, or in a test any key, stops.
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | replay | listen [all] | quiet      The button, or in a test any key, stops.
 > decode
 decoded: frames 0 crc 00000000 offset 0 Hz found 0 starts 0 tries 0, 1.2 s of signal
 cost: 0.0 % of one core, longest block 0 us of 20000; million cycles: search 0.0 filter 0.0 symbols 0.0 decoder 0.0; one search 0.000, one block followed 0.000, one frame 0.000; 87888 bytes of memory
 > load 0
-call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | listen [all] | quiet      The button, or in a test any key, stops.
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | replay | listen [all] | quiet      The button, or in a test any key, stops.
 > load 8000000
-call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | listen [all] | quiet      The button, or in a test any key, stops.
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | replay | listen [all] | quiet      The button, or in a test any key, stops.
 > load 10000
 room for 10000 bytes
 > put 0 4097 0

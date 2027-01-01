@@ -30,6 +30,8 @@ static void IRAM_ATTR __attribute__((noinline)) listen(Job& job, uint32_t want, 
 }
 class Ear {
 public:
+    /// Once and for good, before the encrypted connections cut the fast memory into pieces
+    bool reserve() { if (!ring) ring = static_cast<uint8_t*>(heap_caps_malloc(RING, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)); return ring; }
     uint8_t* space(uint32_t bytes) {
         if (room < bytes) { heap_caps_free(store); store = static_cast<uint8_t*>(heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM)); room = store ? bytes : 0; }
         return store;
@@ -45,10 +47,10 @@ public:
     bool live(int miso, int busy, int button, int step, Listening& to, Signs& s) { return run(miso, busy, button, 0xFFFFFFFC / 4, step, hear, 3, &to, s); }
 private:
     bool run(int miso, int busy, int button, uint32_t bytes, int step, void (*other)(void*), int priority, Listening* to, Signs& s) {
-        uint8_t* ring = static_cast<uint8_t*>(heap_caps_malloc(RING, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)); if (!ring) { s.fault = "not enough memory"; return false; }
-        if (!prepare(miso, busy)) { heap_caps_free(ring); s.fault = "the ESP32-S3 has no counter or no fast inputs left"; return false; }
+        if (!reserve()) { s.fault = "not enough memory"; return false; }
+        if (!prepare(miso, busy)) { s.fault = "the ESP32-S3 has no counter or no fast inputs left"; return false; }
         Job job { ring, store, bytes, {}, {}, {}, {}, {}, to };
-        if (xTaskCreatePinnedToCore(other, "carry", to ? 8192 : 4096, &job, UBaseType_t(priority), nullptr, 0) != pdPASS) { heap_caps_free(ring); s.fault = "not enough memory"; return false; }
+        if (xTaskCreatePinnedToCore(other, "carry", to ? 8192 : 4096, &job, UBaseType_t(priority), nullptr, 0) != pdPASS) { s.fault = "not enough memory"; return false; }
         pcnt_counter_pause(UNIT); pcnt_counter_clear(UNIT); pcnt_counter_resume(UNIT);
         // Two watchdogs would take the silence for a crash.  The transmitter is off, and look() and since() have a limit of their own
         const bool watched = esp_task_wdt_status(nullptr) == ESP_OK; if (watched) esp_task_wdt_delete(nullptr);
@@ -57,7 +59,7 @@ private:
         while (!wdt_hal_is_enabled(&w)) { wdt_hal_write_protect_disable(&w); wdt_hal_enable(&w); wdt_hal_feed(&w); wdt_hal_write_protect_enable(&w); }
         if (watched) esp_task_wdt_add(nullptr);
         job.over = true; while (!job.done) { vTaskDelay(1); if (watched) esp_task_wdt_reset(); }
-        pcnt_counter_pause(UNIT); heap_caps_free(ring); return true;
+        pcnt_counter_pause(UNIT); return true;
     }
     static void hear(void* a) {
         Job& j = *static_cast<Job*>(a); uint32_t t = 0; static uint8_t b[Listening::BLOCK];
@@ -91,6 +93,6 @@ private:
         if (pcnt_unit_config(&c) != ESP_OK || pcnt_filter_disable(UNIT) != ESP_OK || pcnt_event_enable(UNIT, PCNT_EVT_H_LIM) != ESP_OK) return false;      // the filter would swallow 16 MHz; the event (without an interrupt) makes the counter begin anew
         gpio_set_pull_mode(gpio_num_t(busy), GPIO_FLOATING); return ready = true;
     }
-    uint8_t* store = nullptr; uint32_t room = 0; bool ready = false; int shift = 0;
+    uint8_t *ring = nullptr, *store = nullptr; uint32_t room = 0; bool ready = false; int shift = 0;
 };
 }

@@ -17,8 +17,10 @@ public:
     Phone phone;
     uint32_t frequency() { return hz; }                                      // these two are for the other core as well
     int power() { return dbm; }
+    /// The memory for the receiver, once and for good: later the phone's encrypted connections might leave no piece big enough
+    bool reserve() { if (!home) home = p.fast(sizeof(opv::Hearer)); return home; }
     void hello() { say("Station G2, Opulent Voice sender. Nothing is sent until asked. help shows the commands.\n"); }
-    void poll() { for (int c; (c = link.read()) >= 0;) { if (c == '\r') continue; if (c != '\n') { if (n < sizeof line - 1) line[n++] = char(c); else over = true; continue; } line[n] = 0; if (over) say("line too long\n"); else if (n) run(); n = 0; over = false; } talk(); if (listening && !n) ear(); }
+    void poll() { for (int c; (c = link.read()) >= 0;) { if (c == '\r') continue; if (c != '\n') { if (n < sizeof line - 1) line[n++] = char(c); else over = true; continue; } line[n] = 0; if (over) say("line too long\n"); else if (n) run(); n = 0; over = false; } talk(); follow(); if (listening && !n) ear(); }
 private:
     struct Tests : Source { App& a; uint32_t left, number = 0; Tests(App& x, uint32_t f) : a(x), left(f) {} bool next(uint8_t* f) override { if (!left || a.link.read() >= 0) return false; left--; opv::test(a.id, number++, f); return true; } };
     // Frames from USB: 0xA5, 134 bytes, CRC-16 (CCITT, first byte high).  0x04 ends it, and so do 0.5 seconds of silence.
@@ -49,6 +51,7 @@ private:
     void talk() {
         if (const char* c = phone.wished()) { if (!set(c)) phone.state = Phone::NO_CALL; else phone.state = Phone::IDLE; phone.granted(); }
         if (phone.wants()) {
+            if (frames) gone();                                              // whoever was talking is not heard from here on
             if (!call[0]) { phone.end(Phone::NO_CALL); return; }
             if (!r.begin(hz, dbm)) { r.p.reset(true); phone.end(Phone::CHIP); return; }
             const int most = limit() < Phone::LONGEST * 25 ? limit() : Phone::LONGEST * 25; const int64_t t = p.now(); phone.begin(id); phone.state = Phone::ON_AIR; Report o = sender::packets(r, phone, most); r.p.reset(true); last = p.now(); if (!owed) owed = t;
@@ -88,8 +91,8 @@ private:
     void decode(bool each) {
         drop();
         if (!have) { say("nothing recorded\n"); return; }
-        void* m = p.fast(sizeof(opv::Hearer)); if (!m) { say("no: not enough memory (%u bytes)\n", unsigned(sizeof(opv::Hearer))); return; }
-        opv::Hearer* h = new (m) opv::Hearer; h->tick = p.ticks(); uint32_t most = 0, crc = 0xFFFFFFFF; double sum[4] = {}; int64_t busy = 0; float search = 0, block = 0;
+        if (!reserve()) { say("no: not enough memory (%u bytes)\n", unsigned(sizeof(opv::Hearer))); return; }
+        opv::Hearer* h = new (home) opv::Hearer; h->tick = p.ticks(); uint32_t most = 0, crc = 0xFFFFFFFF; double sum[4] = {}; int64_t busy = 0; float search = 0, block = 0;
         for (uint32_t at = 0; at + opv::Hearer::BLOCK <= have; at += opv::Hearer::BLOCK) {
             uint8_t b[opv::Hearer::BLOCK]; memcpy(b, heard + at, sizeof b); const int64_t t = p.now();
             uint8_t out[2 * opv::FRAME]; int n = 0; h->block(b, [&](const uint8_t* f) { if (n < 2) memcpy(out + opv::FRAME * n++, f, opv::FRAME); }); const uint32_t took = uint32_t(p.now() - t); busy += took; if (took > most) most = took;
@@ -98,7 +101,15 @@ private:
         }
         const auto& c = h->counts; const double s = c.blocks * .02; say("decoded: frames %u crc %08x offset %.0f Hz found %u starts %u tries %u, %.1f s of signal\n", unsigned(c.frames), unsigned(~crc), double(h->offset), unsigned(c.found), unsigned(c.starts), unsigned(c.tries), s);
         say("cost: %.1f %% of one core, longest block %u us of 20000; million cycles: search %.1f filter %.1f symbols %.1f decoder %.1f; one search %.3f, one block followed %.3f, one frame %.3f; %u bytes of memory\n", s > 0 ? busy / s / 1e4 : 0., unsigned(most), sum[0] / 1e6, sum[1] / 1e6, sum[2] / 1e6, sum[3] / 1e6, search / 1e6, block / 1e6, c.tries ? sum[3] / 1e6 / c.tries : 0., unsigned(sizeof(opv::Hearer)));
-        h->~Hearer(); p.unfast(m);
+        h->~Hearer();
+    }
+    /// The recording once more, as slowly as it was made, as if it came from the chip: for the phone, and for whoever wants to try it without a transmitter
+    void replay() {
+        drop(); if (!have) { say("nothing recorded\n"); return; }
+        if (!reserve()) { say("no: not enough memory (%u bytes)\n", unsigned(sizeof(opv::Hearer))); return; }
+        hearer = new (home) opv::Hearer; quiet = 0; Live l(*this, *hearer); const int64_t t = p.now(); uint32_t at = 0; bool stopped = false;
+        for (; at + opv::Hearer::BLOCK <= have && !stopped; at += opv::Hearer::BLOCK) { uint8_t b[opv::Hearer::BLOCK]; memcpy(b, heard + at, sizeof b); l.block(b); p.until(t + int64_t(l.blocks) * 20000, false); p.watch(); stopped = link.waiting() || phone.wants() || p.stop(); }
+        drop(); say("replayed: %.1f s%s\n", l.blocks * .02, stopped ? ", stopped" : "");
     }
     // Listening without an end, until something is typed, the phone's button is pressed, or the callsign in Morse is due.  block() and enough() run on the other core, while this one does nothing but collect samples
     struct Live : Listening {
@@ -106,24 +117,30 @@ private:
         void block(const uint8_t* b) override {
             const int64_t t = a.p.now(); h.block(b, [&](const uint8_t* f) { a.hear(f); }); if (++a.quiet > 25 && a.frames) a.gone(); blocks++; const uint32_t d = uint32_t(a.p.now() - t); busy += d; if (d > most) most = d;
         }
-        bool asked = false; bool enough() override { return asked = a.link.waiting() || a.phone.wished() || a.phone.wants() || (a.owed && !a.phone.talking() && a.p.now() - a.last > PAUSE); }
+        bool asked = false; bool enough() override { return asked = a.link.waiting() || a.phone.wished() || a.phone.wants() || (a.owed && !a.phone.talking() && a.p.now() - a.last > PAUSE) || a.phone.speaker.on != a.wanted; }
     };
     void hear(const uint8_t* f) {
-        char c[10]; opv::station(f, c); quiet = 0; if (!frames) { sounds = 0; strcpy(from, c); say("hearing %s\n", c); } else if (strcmp(c, from) && !strcmp(c, before)) strcpy(from, c);      // two in a row: the first may have been damaged
-        strcpy(before, c); frames++; uint8_t s[opv::SOUND]; uint32_t k; if (opv::sound(f, s, k)) sounds++;
+        char c[10]; opv::station(f, c); quiet = 0;
+        if (!frames) { sounds = 0; strcpy(from, c); say("hearing %s\n", c); tell(Heard::BEGIN); } else if (strcmp(c, from) && !strcmp(c, before)) { strcpy(from, c); tell(Heard::BEGIN); }      // two in a row: the first may have been damaged
+        strcpy(before, c); frames++; Heard h = {}; h.kind = Heard::SOUND; if (opv::sound(f, h.sound, h.n)) { sounds++; phone.speaker.put(h); }
         if (all) { char x[2 * opv::FRAME + 1]; for (int i = 0; i < opv::FRAME; i++) snprintf(x + 2 * i, 3, "%02X", f[i]); say("%s\n", x); }
     }
-    void gone() { say("%s: %u frames, %u with sound, %+.0f Hz\n", from, unsigned(frames), unsigned(sounds), double(hearer->offset)); frames = 0; }
-    void drop() { if (frames) gone(); if (hearer) { hearer->~Hearer(); p.unfast(hearer); hearer = nullptr; } }
+    void tell(Heard::Kind k) { Heard h = {}; h.kind = k; strcpy(h.from, from); h.n = frames; h.sounds = sounds; phone.speaker.put(h); }
+    void gone() { say("%s: %u frames, %u with sound, %+.0f Hz\n", from, unsigned(frames), unsigned(sounds), double(hearer->offset)); tell(Heard::END); frames = 0; }
+    void drop() { if (frames) gone(); if (hearer) { hearer->~Hearer(); hearer = nullptr; } }
+    // Who wants it: somebody at the computer (typed), the phone (speaker.on), or both.  "quiet", the button and faults end it for both, the phone only for itself
+    void listen(bool by, bool each) { close(); typed = by; all = each; total = {}; quiet = 0; listening = true; say("listening on %.4f MHz until told: quiet (%u bytes of memory free)\n", hz / 1e6, unsigned(p.left())); }
+    void follow() { const bool w = phone.speaker.on; if (w == wanted) return; wanted = w; if (w && frames) tell(Heard::BEGIN); if (w && !listening) listen(false, false); else if (!w && !typed) close(); }
     void ear() {
-        if (!hearer) { void* m = p.fast(sizeof(opv::Hearer)); if (!m) { say("no: not enough memory (%u bytes)\n", unsigned(sizeof(opv::Hearer))); listening = false; return; } hearer = new (m) opv::Hearer; }
+        if (!hearer) { if (!reserve()) { say("no: not enough memory (%u bytes)\n", unsigned(sizeof(opv::Hearer))); hush(); return; } hearer = new (home) opv::Hearer; }
         const bool good = r.begin(double(hz) - 25000, LOWEST); if (good) { r.listen(0x12); level = r.level(); r.pins(); }
-        if (!good || !r.ok) { r.p.reset(true); say("no: the radio chip does not answer\n"); listening = false; drop(); return; }
+        if (!good || !r.ok) { r.p.reset(true); say("no: the radio chip does not answer\n"); hush(); return; }
         hearer->restart(); Signs s; Live l(*this, *hearer); p.live(40, l, s); r.p.reset(true); total.blocks += l.blocks; total.busy += l.busy; total.most = std::max(total.most, l.most); total.late += s.late; total.full += s.full; total.slips += s.slips;
-        if (s.fault) { say("no: %s\n", s.fault); listening = false; drop(); }
+        if (s.fault) { say("no: %s\n", s.fault); hush(); }
         else if (!l.asked && s.samples < 0xFFFFFFFC) hush();                 // the button; without it, it was the end of the count after three hours
     }
-    void hush() {
+    void hush() { close(); phone.speaker.on = false; wanted = false; }
+    void close() {
         if (!listening) return;
         listening = false; drop(); const double t = total.blocks * .02; say("listened for %.1f s, %.1f dBm in the filter: %.1f %% of one core, longest block %u us of 20000, %u late, %u bytes and %u rounds lost\n", t, level, t > 0 ? double(total.busy) / t / 1e4 : 0., unsigned(total.most), unsigned(total.late), unsigned(total.full), unsigned(total.slips));
     }
@@ -131,7 +148,7 @@ private:
     void run() {
         char* w[5] = {}; int k = 0; for (char* s = strtok(line, " "); s && k < 5; s = strtok(nullptr, " ")) w[k++] = s;
         if (!k) return;
-        auto is = [&](int i, const char* s) { return w[i] && !strcmp(w[i], s); }; double v; if (owed && (is(0, "freq") || is(0, "power") || is(0, "test") || is(0, "frames") || is(0, "record") || is(0, "load") || is(0, "put") || is(0, "decode"))) sign();      // whatever changes what it belongs to, or takes long
+        auto is = [&](int i, const char* s) { return w[i] && !strcmp(w[i], s); }; double v; if (owed && (is(0, "freq") || is(0, "power") || is(0, "test") || is(0, "frames") || is(0, "record") || is(0, "load") || is(0, "put") || is(0, "decode") || is(0, "replay"))) sign();      // whatever changes what it belongs to, or takes long
         if (is(0, "freq") || is(0, "test") || is(0, "frames") || is(0, "record")) drop();
         if (is(0, "call") && k == 2) { if (set(w[1])) say("callsign %s\n", call); else say("no such callsign\n"); }
         else if (is(0, "freq") && k == 2 && number(w[1], v)) { if (!(v >= 902.1 && v <= 927.9)) { say("no: 902.1 to 927.9 MHz\n"); return; } hz = uint32_t(v * 1e6 + .5); say("%.4f MHz\n", v); }
@@ -141,17 +158,18 @@ private:
         else if (is(0, "record") && (k == 2 || (k == 3 && atoi(w[2]) > 0)) && number(w[1], v)) { if (!(v >= .1 && v <= EAR)) { say("no: 0.1 to %d seconds\n", EAR); return; } record(v, k == 3 ? atoi(w[2]) : 187); }
         else if (is(0, "recorded") && k == 1) say("%s", have ? about : "nothing recorded\n");
         else if (is(0, "piece") && k == 3) piece(uint32_t(strtoul(w[1], nullptr, 10)), uint32_t(strtoul(w[2], nullptr, 10)));
-        else if (is(0, "listen") && (k == 1 || (k == 2 && is(1, "all")))) { hush(); all = k == 2; total = {}; quiet = 0; listening = true; say("listening on %.4f MHz until told: quiet (%u bytes of memory free)\n", hz / 1e6, unsigned(p.left())); }
-        else if (is(0, "quiet") && k == 1) { if (listening) hush(); else say("not listening\n"); }
+        else if (is(0, "listen") && (k == 1 || (k == 2 && is(1, "all")))) listen(true, k == 2);
+        else if (is(0, "quiet") && k == 1) { if (listening || phone.speaker.on) hush(); else say("not listening\n"); }
         else if (is(0, "load") && k == 2 && number(w[1], v) && v >= 1 && v <= 7500000) load(uint32_t(v));
         else if (is(0, "put") && k == 4) put(uint32_t(strtoul(w[1], nullptr, 10)), uint32_t(strtoul(w[2], nullptr, 10)), uint32_t(strtoul(w[3], nullptr, 16)));
         else if (is(0, "decode") && (k == 1 || (k == 2 && is(1, "all")))) decode(k == 2);
+        else if (is(0, "replay") && k == 1) replay();
         else if (is(0, "id") && k == 1) { if (frames) gone(); if (ready()) { if (name()) owed = 0; r.p.reset(true); } }
         else if (is(0, "status") && k == 1) { bool good = r.begin(hz, dbm); say("callsign %s, %.4f MHz, %d dBm at the chip, radio chip %s (errors %x)\n", call[0] ? call : "none", hz / 1e6, int(dbm), good ? "ready" : "NOT READY", r.bad); r.p.reset(true); }
-        else say("call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | listen [all] | quiet      The button, or in a test any key, stops.\n");
+        else say("call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | replay | listen [all] | quiet      The button, or in a test any key, stops.\n");
     }
     const uint8_t* heard = nullptr; uint8_t* room = nullptr; uint32_t have = 0; char about[300] = "";      // the last recording
-    bool listening = false, all = false; opv::Hearer* hearer = nullptr; double level = 0; uint32_t quiet = 0, frames = 0, sounds = 0; char from[10] = "", before[10] = "";      // quiet: blocks since the last frame;  frames: of this transmission
+    bool listening = false, typed = false, wanted = false, all = false; void* home = nullptr; opv::Hearer* hearer = nullptr; double level = 0; uint32_t quiet = 0, frames = 0, sounds = 0; char from[10] = "", before[10] = "";      // quiet: blocks since the last frame;  frames: of this transmission
     struct Total { uint32_t blocks = 0, most = 0, late = 0, full = 0, slips = 0; int64_t busy = 0; } total;
     Port& p; Radio r; Link& link; char line[80]; size_t n = 0; bool over = false; char call[10] = ""; uint8_t id[6] = {}; std::atomic<uint32_t> hz { 925100000 }; std::atomic<int> dbm { LOWEST }; int64_t owed = 0, last = 0;      // when the phone's first transmission without a callsign in Morse began; when its last one ended
 };

@@ -28,8 +28,21 @@ inline bool sound(const uint8_t* f, uint8_t* s, uint32_t& n) {
     n = (uint32_t(d[32]) << 24 | uint32_t(d[33]) << 16 | uint32_t(d[34]) << 8 | d[35]) / 1920; memcpy(s, d + 40, SOUND); return true;
 }
 }
+/// What the receiver hears, on its way to the phone.  One writer at a time (whoever decodes), one reader (web.h's task)
+struct Heard { enum Kind : uint8_t { BEGIN, SOUND, END } kind; char from[10]; uint32_t n, sounds; uint8_t sound[opv::SOUND]; };      // n: the number of the sound; at the END all frames, and sounds those with sound in them
+class Speaker {
+public:
+    static constexpr uint32_t ROOM = 32;
+    std::atomic<bool> on { false };                                          // the phone wants to hear; whatever ends the listening clears it
+    void (*bell)() = nullptr;                                                // rung for the reader
+    void put(const Heard& h) { if (!on) return; const uint32_t k = head; if (k - tail < ROOM) { ring[k % ROOM] = h; head = k + 1; } if (bell) bell(); }      // full: the phone has not taken anything for more than a second
+    bool get(Heard& h) { const uint32_t k = tail; if (k == head) return false; h = ring[k % ROOM]; tail = k + 1; return true; }
+private:
+    Heard ring[ROOM]; std::atomic<uint32_t> head { 0 }, tail { 0 };
+};
 class Phone : public Source {
 public:
+    Speaker speaker;
     static constexpr int ROOM = 32, FIRST = 4, MANY = 10, SILENT = 400, LONGEST = 120;      // frames: ring, collected before the start (160 ms), more than that waiting: one is skipped;  ms without sound: the phone is gone;  s: longest transmission
     enum State { IDLE, ON_AIR, CALLSIGN, TIME_UP, NO_CALL, CHIP, STOPPED, GONE, LISTENING };
     explicit Phone(Port& port) : p(port) {}
