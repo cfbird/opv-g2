@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: CERN-OHL-W-2.0
 """Talks to the Station G2 with our firmware.
    g2.py [port=/dev/ttyACM0] "call N0CALL" "freq 925.1" "test 5"          commands, one after the other; prints the answers
+   g2.py listen                                                            who is heard, until Ctrl-C
    g2.py "call N0CALL" frames=FILE [endless=1]                             sends the 134-byte Opulent Voice frames in FILE at their own speed, 25 a second"""
 import os, select, sys, termios, time, tty
 def crc(b):
@@ -23,7 +24,11 @@ class G2:
                 if until and any(u in l for l in got.split(b"\n")[:-1] for u in until): break
         return got
     def ask(self, c):
-        print(">", c); os.write(self.f, c.encode() + b"\n"); w = c.split()[0]; long = w in ("test", "id"); return self.listen(300 if long else 3, (b"transmitter off", b"NOT ANSWER", b"no: ", b"held in reset", b" 0 frames") if long else (b"\n",) if w != "status" else (b"radio chip",))
+        print(">", c); os.write(self.f, c.encode() + b"\n"); w = c.split()[0]
+        if w == "listen":
+            try: return self.listen(1e9, (b"no: ",))
+            except KeyboardInterrupt: os.write(self.f, b"quiet\n"); return self.listen(3, (b"listened for", b"radio chip"))
+        long = w in ("test", "id"); return self.listen(300 if long else 3, (b"transmitter off", b"NOT ANSWER", b"no: ", b"held in reset", b" 0 frames") if long else (b"\n",) if w != "status" else (b"radio chip",))
     def frames(self, data, endless=False, ahead=8):
         F = [data[i:i + 134] for i in range(0, len(data) - 133, 134)]; print(f"> {len(F)} frames, {len(F) / 25:.1f} s"); os.write(self.f, b"frames endless\n" if endless else b"frames\n")
         if b"go" not in self.listen(3, (b"go", b"no: ")): return

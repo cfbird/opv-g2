@@ -29,6 +29,8 @@ inline bool callsign(const char* c, uint8_t* out) {
     for (int i = 0; i < 6; i++) out[i] = uint8_t(v >> (40 - 8 * i));
     return true;
 }
+/// And back: at most 9 characters and a zero
+inline void station(const uint8_t* in, char* c) { uint64_t v = 0; for (int i = 0; i < 6; i++) v = v << 8 | in[i]; int n = 0; for (; v && n < 9; v /= 40) c[n++] = "?ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-/?"[v % 40]; c[n] = 0; }
 /// The test frame of ORI's modem (opv-mod -B): station, token, and bytes that count
 inline void test(const uint8_t* station, uint32_t number, uint8_t* f) { memcpy(f, station, 6); const uint8_t t[6] = { 0xBB, 0xAA, 0xDD, 0, 0, 0 }; memcpy(f + 6, t, 6); for (int i = 12; i < FRAME; i++) f[i] = uint8_t(number + unsigned(i - 12)); }
 }

@@ -15,13 +15,14 @@ def sound(f):
     except Exception: return None
 def split(b): return [b[i:i + 134] for i in range(0, len(b) - 133, 134)]
 def pcm(S, first, last): d = speech.Decoder(); return np.concatenate([d.decode(S.get(n)) for n in range(first, last + 1)])
-a = sys.argv[1:]
-if a[:1] == ["make"] and len(a) in (5, 6):
-    L = speech.load(a[1])[int(a[2]) - 1]; n = len(L)
-    if len(a) == 6:
-        p = pcm(dict(enumerate(L)), 0, n - 1).astype(float).reshape(-1, 1920); e = np.sqrt((p ** 2).mean(1)); e = np.convolve(np.pad(e, 3, "edge"), np.ones(7) / 7, "valid"); w = int(float(a[5]) * 25); lo, hi = max(1, w - 37), min(n, w + 38); n = lo + int(np.argmin(e[lo:hi])) if lo < hi else n
-    open(a[4], "wb").write(b"".join(frame(v.station(a[3]), k, L[k]) for k in range(n))); print("%d frames, %.1f s" % (n, n / 25))
-elif a[:1] == ["wav"] and len(a) in (3, 4):
-    F = split(open(a[1], "rb").read()); S = dict(x for x in map(sound, F) if x); n = max(S); p = pcm(S, 0, n); speech.wav(a[2], p); print("%d frames, %d with sound, numbers %d to %d, %d missing in between; station %s" % (len(F), len(S), min(S), n, n + 1 - min(S) - len(S), {f[:6].hex() for f in F}))
-    if len(a) == 4: T = split(open(a[3], "rb").read()); print("same as sent, byte for byte: %d of %d" % (len(set(F) & set(T)), len(T)))
-else: sys.exit(__doc__)
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if a[:1] == ["make"] and len(a) in (5, 6):
+        L = speech.load(a[1])[int(a[2]) - 1]; n = len(L)
+        if len(a) == 6:
+            p = pcm(dict(enumerate(L)), 0, n - 1).astype(float).reshape(-1, 1920); e = np.sqrt((p ** 2).mean(1)); e = np.convolve(np.pad(e, 3, "edge"), np.ones(7) / 7, "valid"); w = int(float(a[5]) * 25); lo, hi = max(1, w - 37), min(n, w + 38); n = lo + int(np.argmin(e[lo:hi])) if lo < hi else n
+        open(a[4], "wb").write(b"".join(frame(v.station(a[3]), k, L[k]) for k in range(n))); print("%d frames, %.1f s" % (n, n / 25))
+    elif a[:1] == ["wav"] and len(a) in (3, 4):
+        F = split(open(a[1], "rb").read()); S = dict(x for x in map(sound, F) if x); n = max(S); p = pcm(S, 0, n); speech.wav(a[2], p); print("%d frames, %d with sound, numbers %d to %d, %d missing in between; station %s" % (len(F), len(S), min(S), n, n + 1 - min(S) - len(S), {f[:6].hex() for f in F}))
+        if len(a) == 4: T = split(open(a[3], "rb").read()); print("same as sent, byte for byte: %d of %d" % (len(set(F) & set(T)), len(T)))
+    else: sys.exit(__doc__)

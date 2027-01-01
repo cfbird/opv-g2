@@ -4,7 +4,7 @@
 #include <deque>
 #include "../firmware/src/app.h"
 #include "chip.h"
-struct Wire : Link { std::deque<uint8_t> in; int read() override { if (in.empty()) return -1; int c = in.front(); in.pop_front(); return c; } void print(const char* s) override { fputs(s, stdout); } };
+struct Wire : Link { std::deque<uint8_t> in; int calls = 0; bool waiting() override { return !in.empty() || ++calls % 50 == 0; } int read() override { if (in.empty()) return -1; int c = in.front(); in.pop_front(); return c; } void print(const char* s) override { fputs(s, stdout); } };
 int main() {
     Chip c; Wire w; App a(c, w); a.hello(); std::string l; size_t seen = 0;
     auto shown = [&] { for (; seen < c.air.size(); seen++) { static int m = 0; auto& b = c.air[seen]; if (b.carrier) m++; else { printf("  AIR %zu bits, %.1f ms, %d dBm\n", b.bits.size(), double(b.end - b.start) / 1e6, b.dbm); } if (seen + 1 == c.air.size() && m) { printf("  AIR Morse, %d signs, %d dBm\n", m, b.dbm); m = 0; } } };

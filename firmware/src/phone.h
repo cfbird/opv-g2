@@ -17,6 +17,17 @@ inline void voice(const uint8_t* station, uint32_t n, const uint8_t* sound, uint
     static_assert(12 + 1 + sizeof d + 1 == FRAME, "a frame is full");
 }
 }
+namespace opv {
+/// The sound in a frame, if there is any and it came through: 80 bytes, and n counts the frames of the transmission
+inline bool sound(const uint8_t* f, uint8_t* s, uint32_t& n) {
+    uint8_t d[40 + SOUND + 1]; int k = 0; const uint8_t* p = f + 12; const uint8_t* const end = f + FRAME;      // COBS
+    while (p < end && *p) { const int m = *p++; for (int i = 1; i < m; i++) { if (p >= end || !*p || k > 40 + SOUND) return false; d[k++] = *p++; } if (m < 255 && p < end && *p) { if (k > 40 + SOUND) return false; d[k++] = 0; } }
+    if (k != 40 + SOUND) return false;
+    unsigned c = 0; for (int i = 0; i < 20; i += 2) c += unsigned(d[i] << 8 | d[i + 1]);
+    c = (c & 0xFFFF) + (c >> 16); if (((c + (c >> 16)) & 0xFFFF) != 0xFFFF || d[24] || d[25] != 20 + SOUND || d[28] != 0x80) return false;
+    n = (uint32_t(d[32]) << 24 | uint32_t(d[33]) << 16 | uint32_t(d[34]) << 8 | d[35]) / 1920; memcpy(s, d + 40, SOUND); return true;
+}
+}
 class Phone : public Source {
 public:
     static constexpr int ROOM = 32, FIRST = 4, MANY = 10, SILENT = 400, LONGEST = 120;      // frames: ring, collected before the start (160 ms), more than that waiting: one is skipped;  ms without sound: the phone is gone;  s: longest transmission

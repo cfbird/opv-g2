@@ -11,6 +11,7 @@ Firmware that turns a [Station G2](https://wiki.uniteng.com/meshtastic/station-g
 | Callsign in Morse after every transmission | clean, read off the recording |
 | **A phone as the microphone, over the G2's own Wi-Fi** | works: a phone's voice over a few metres to a B210, 283 of 283 frames in 11 s, and the callsign in Morse after it. With the signal only 3 to 5 dB above the noise, 9 of 178 and 7 of 541 frames were lost |
 | **The G2 as a receiver**: it records one-bit samples from an undocumented register, a computer decodes them. Test frames from a USRP B210 in the same room, on 925.1 MHz | **200 of 200**, bit for bit; none of 200 when the B210 sent 10 dB less |
+| **The G2 decodes by itself** ([`hearer.h`](firmware/src/hearer.h)): that recording, loaded back into the G2 | **200 of 200**, the same as on a computer, with less than half of one of its two processor cores. Live from the chip it runs too (one minute of empty air, no samples lost); a live transmission has not been tried yet |
 
 Both live tests were a few metres indoors at the chip's lowest power, with the G2's amplifier switched off. They say nothing about range.
 
@@ -43,18 +44,21 @@ Next to this project belong [dvbs2-fpga](https://github.com/cfbird/dvbs2-fpga) (
 
 **The G2 as a receiver**: `python3 tools/record.py NAME seconds=10` has the G2 record what it hears, up to 30 seconds, fetches it and decodes it. It transmits nothing. `tools/send.py` makes a B210 send something to hear. [How it works](docs/sx1262.md#the-g2-as-a-receiver).
 
-**Listening:** `python3 tools/hear.py` receives with a B210 and plays each transmission when it is over. `iq=FILE` also keeps everything the B210 hears, the Morse included; `file=FILE` plays it again.
+**The G2 on its own**: `listen` over USB (`python3 tools/g2.py listen`, or any serial terminal). It says who is heard, how many frames came and how many had sound in them; `listen all` prints the frames, `quiet` ends it. The sound does not reach the phone yet.
+
+**Listening with a B210:** `python3 tools/hear.py` receives with a B210 and plays each transmission when it is over. `iq=FILE` also keeps everything the B210 hears, the Morse included; `file=FILE` plays it again.
 
 ## Where to find what
 
 | Folder | What is in it |
 |---|---|
-| `firmware/src/` | `frame.h` 134 bytes to the 271 on the air; `sx1262.h` the chip's commands; `sender.h` the two ways of sending, and Morse; `phone.h`, `web.h`, `page.html` the phone; `app.h` commands over USB and the safety rules; `signs.h`, `ear.h` the one-bit samples; `main.cpp` pins and clock |
-| `sim/` | the same code on a computer, with a simulated SX1262 that complains about wrong commands. `check.py`: through noise to two receivers; `talk.cpp`: 24 situations with the phone; `page.py`: the page in a real browser; `signs.cpp`, `listen.py`: receiving, from the two pins to the decoded frames; `receive.py`, `steer.py`: the calculations in docs/sx1262.md |
+| `firmware/src/` | `frame.h` 134 bytes to the 271 on the air; `sx1262.h` the chip's commands; `sender.h` the two ways of sending, and Morse; `phone.h`, `web.h`, `page.html` the phone; `app.h` commands over USB and the safety rules; `signs.h`, `ear.h` the one-bit samples; `hearer.h` the receiver; `main.cpp` pins and clock |
+| `sim/` | the same code on a computer, with a simulated SX1262 that complains about wrong commands. `check.py`: through noise to two receivers; `talk.cpp`: 25 situations with the phone; `page.py`: the page in a real browser; `signs.cpp`, `listen.py`: receiving, from the two pins to the decoded frames; `hear.py`: how weak a signal the G2's own receiver can use, against two others; `live.py`: two stations heard live; `put.py`: a recording into the real G2 and its answer compared; `bursts.py`: transmissions that come and go, and a neighbour; `traps.cpp`: inputs that once fooled it; `fuzz.cpp`: senseless input; `quality.cpp`: how it tells frames from noise; `receive.py`, `steer.py`: the calculations in docs/sx1262.md |
 | `tools/` | build, backup and flash, USB commands, making and hearing speech |
 
-    mkdir -p build && for p in run app talk signs board; do g++ -std=c++17 -O2 -o build/$p sim/$p.cpp; done
-    python3 sim/check.py && build/app < sim/rules.txt | diff - sim/rules.expected && build/talk && build/signs && python3 sim/listen.py
+    mkdir -p build && for p in run app talk signs board hear traps; do g++ -std=c++17 -O2 -o build/$p sim/$p.cpp; done
+    python3 sim/check.py && build/app < sim/rules.txt | diff - sim/rules.expected && build/talk && build/signs && build/traps && python3 sim/listen.py && python3 sim/live.py
+    python3 sim/hear.py 200; python3 sim/bursts.py
 
 ## Licence
 

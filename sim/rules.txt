@@ -41,6 +41,19 @@ piece 0 0
 piece 100000 1
 record .5 467
 recorded
+quiet
+listen
+status
+listen all
+quiet
+listen 5
+decode
+load 0
+load 8000000
+load 10000
+put 0 4097 0
+put 9999 2 0
+decode all
 test 5
 @release
 @break

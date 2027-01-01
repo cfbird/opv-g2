@@ -29,6 +29,14 @@ public:
         static std::vector<uint8_t> ring; ring.assign(32768, 0); store.assign(want / 4, 0); std::atomic<uint32_t> head { 0 }, tail { 0 }; FakePins p; p.step = step; p.phase = 11.3; p.ppm = 15; p.iq = [&](int64_t n) { return ether ? ether(n, step, hz) : int(uint64_t(n + 7) * 0x9E3779B97F4A7C15ull >> 41 & 3); };
         auto carry = [&] { uint32_t t = tail; for (; t != head; t++) if (t < store.size()) store[t] = ring[t % ring.size()]; tail = t; }; p.each = carry; Signs1<FakePins>(p, s).run(ring.data(), uint32_t(ring.size()), head, tail, want, step); carry(); go(int64_t(p.t / .24)); return store.data();
     }
+    bool live(int step, Listening& to, Signs& s) override {
+        if (!pinned() || (reg[0x587] & 0xC0) != 0xC0) { s.fault = "the chip shows no samples"; return false; }
+        if (filter != 0x12 || step != 40) fault("wrong sample length for the filter");
+        std::vector<uint8_t> ring(32768), b(Listening::BLOCK); std::atomic<uint32_t> head { 0 }, tail { 0 }; FakePins p; p.step = step; p.phase = 11.3; p.ppm = 15; bool quit = false; double was = 0; p.iq = [&](int64_t n) { return ether ? ether(n + heard, step, hz) : int(uint64_t(n + 7) * 0x9E3779B97F4A7C15ull >> 41 & 3); };
+        p.each = [&] { while (!quit && head - tail >= b.size()) { for (size_t i = 0; i < b.size(); i++) b[i] = ring[(tail + i) % ring.size()]; tail = uint32_t(tail + b.size()); go(int64_t((p.t - was) / .24)); was = p.t; to.block(b.data()); quit = to.enough() || t > stop_at; } }; p.button = [&] { return quit; };
+        Signs1<FakePins>(p, s).run(ring.data(), uint32_t(ring.size()), head, tail, 0xFFFFFFFC, step); heard += int64_t(s.samples); return true;
+    }
+    int64_t heard = 0;
     std::vector<uint8_t> store;
     bool busy() override { go(100); if (pinned()) { fault("BUSY asked while it carries the clock"); return false; } return t < free || t > hang_at; }
     int64_t look = 100;                                                     // how long a look at DIO1 takes; more makes long tests faster

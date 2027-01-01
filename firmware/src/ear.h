@@ -12,9 +12,9 @@
 #include "signs.h"
 namespace ear {
 static constexpr uint32_t RING = 32768; static constexpr pcnt_unit_t UNIT = PCNT_UNIT_0;      // the ring lasts for 0.13 s at the fastest rate
-struct Job { uint8_t* ring; uint8_t* store; uint32_t bytes; std::atomic<uint32_t> head, tail; std::atomic<bool> over, done; };
+struct Job { uint8_t* ring; uint8_t* store; uint32_t bytes; std::atomic<uint32_t> head, tail; std::atomic<bool> over, done, quit; Listening* to; };
 struct Pins {
-    int shift, button;
+    int shift, button; const std::atomic<bool>& quit;
     static constexpr uint32_t PATIENCE = 500;
     // Three looks, a cycle apart: if the first and the last see the clock high, the middle one does too.  One round takes 11 cycles, give or take one, and the clock 15; so each try comes at another moment of the clock, and the fourth or fifth is a hit.
     // A round of 15 would come back at the same moment for ever.  That is why this is not left to the compiler, whose loop was that long
@@ -23,34 +23,55 @@ struct Pins {
     SIGNS_INLINE uint32_t miso() { return 1u << shift; }
     SIGNS_INLINE int count() { return int(PCNT.cnt_unit[UNIT].val & 0xFFFF); }
     SIGNS_INLINE uint32_t cycles() { uint32_t v; asm volatile("rsr.ccount %0" : "=r"(v)); return v; }
-    SIGNS_INLINE bool stop() { return !(GPIO.in1.data >> (button - 32) & 1); }                 // a pin above 31
+    SIGNS_INLINE bool stop() { return !(GPIO.in1.data >> (button - 32) & 1) || quit.load(std::memory_order_relaxed); }                 // a pin above 31
 };
 static void IRAM_ATTR __attribute__((noinline)) listen(Job& job, uint32_t want, int step, int button, int shift, Signs& s) {
-    Pins p { shift, button }; portDISABLE_INTERRUPTS(); Signs1<Pins>(p, s).run(job.ring, RING, job.head, job.tail, want, step); portENABLE_INTERRUPTS();
+    Pins p { shift, button, job.quit }; portDISABLE_INTERRUPTS(); Signs1<Pins>(p, s).run(job.ring, RING, job.head, job.tail, want, step); portENABLE_INTERRUPTS();
 }
 class Ear {
 public:
+    uint8_t* space(uint32_t bytes) {
+        if (room < bytes) { heap_caps_free(store); store = static_cast<uint8_t*>(heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM)); room = store ? bytes : 0; }
+        return store;
+    }
     /// Called on the core that will listen.  Returns the bytes, valid until the next call, or nullptr
     const uint8_t* take(int miso, int busy, int button, uint32_t want, int step, Signs& s) {
         const uint32_t bytes = want / 4; if (!bytes) { s.fault = "nothing to do"; return nullptr; }
-        if (room < bytes) { heap_caps_free(store); store = static_cast<uint8_t*>(heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM)); room = store ? bytes : 0; }
-        uint8_t* ring = static_cast<uint8_t*>(heap_caps_malloc(RING, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
-        if (!store || !ring) { heap_caps_free(ring); s.fault = "not enough memory"; return nullptr; }
-        if (!prepare(miso, busy)) { heap_caps_free(ring); s.fault = "the ESP32-S3 has no counter or no fast inputs left"; return nullptr; }
-        Job job { ring, store, bytes, {}, {}, {}, {} };
+        if (!space(bytes)) { s.fault = "not enough memory"; return nullptr; }
         // above the web server (5), whose encryption can take longer than the ring lasts; below the network itself (18 and more)
-        if (xTaskCreatePinnedToCore(carry, "carry", 4096, &job, 10, nullptr, 0) != pdPASS) { heap_caps_free(ring); s.fault = "not enough memory"; return nullptr; }
+        return run(miso, busy, button, bytes, step, carry, 10, nullptr, s) ? store : nullptr;
+    }
+    /// The same without an end; the other core decodes meanwhile, below the web server, because a decoder that comes a little later does no harm.  After three hours the count of the samples is full, then it returns too
+    bool live(int miso, int busy, int button, int step, Listening& to, Signs& s) { return run(miso, busy, button, 0xFFFFFFFC / 4, step, hear, 3, &to, s); }
+private:
+    bool run(int miso, int busy, int button, uint32_t bytes, int step, void (*other)(void*), int priority, Listening* to, Signs& s) {
+        uint8_t* ring = static_cast<uint8_t*>(heap_caps_malloc(RING, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)); if (!ring) { s.fault = "not enough memory"; return false; }
+        if (!prepare(miso, busy)) { heap_caps_free(ring); s.fault = "the ESP32-S3 has no counter or no fast inputs left"; return false; }
+        Job job { ring, store, bytes, {}, {}, {}, {}, {}, to };
+        if (xTaskCreatePinnedToCore(other, "carry", to ? 8192 : 4096, &job, UBaseType_t(priority), nullptr, 0) != pdPASS) { heap_caps_free(ring); s.fault = "not enough memory"; return false; }
         pcnt_counter_pause(UNIT); pcnt_counter_clear(UNIT); pcnt_counter_resume(UNIT);
         // Two watchdogs would take the silence for a crash.  The transmitter is off, and look() and since() have a limit of their own
         const bool watched = esp_task_wdt_status(nullptr) == ESP_OK; if (watched) esp_task_wdt_delete(nullptr);
         wdt_hal_context_t w = {}; w.inst = WDT_MWDT1; w.mwdt_dev = &TIMERG1; while (wdt_hal_is_enabled(&w)) { wdt_hal_write_protect_disable(&w); wdt_hal_disable(&w); wdt_hal_write_protect_enable(&w); }      // more than once if the other core has just locked it again
-        listen(job, want, step, button, shift, s);
+        listen(job, bytes * 4, step, button, shift, s);
         while (!wdt_hal_is_enabled(&w)) { wdt_hal_write_protect_disable(&w); wdt_hal_enable(&w); wdt_hal_feed(&w); wdt_hal_write_protect_enable(&w); }
         if (watched) esp_task_wdt_add(nullptr);
         job.over = true; while (!job.done) { vTaskDelay(1); if (watched) esp_task_wdt_reset(); }
-        pcnt_counter_pause(UNIT); heap_caps_free(ring); return store;
+        pcnt_counter_pause(UNIT); heap_caps_free(ring); return true;
     }
-private:
+    static void hear(void* a) {
+        Job& j = *static_cast<Job*>(a); uint32_t t = 0; static uint8_t b[Listening::BLOCK];
+        for (;;) {
+            const bool last = j.over;
+            while (!j.quit && j.head.load(std::memory_order_acquire) - t >= sizeof b) {
+                const uint32_t n = std::min(uint32_t(sizeof b), RING - t % RING); memcpy(b, j.ring + t % RING, n); memcpy(b + n, j.ring, sizeof b - n); t += sizeof b; j.tail.store(t, std::memory_order_release);
+                j.to->block(b); if (j.to->enough()) j.quit = true;
+            }
+            if (last) break;
+            vTaskDelay(1);
+        }
+        j.done = true; vTaskDelete(nullptr);
+    }
     static void carry(void* a) {
         Job& j = *static_cast<Job*>(a); uint32_t t = 0;
         for (;;) {

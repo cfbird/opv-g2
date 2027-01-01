@@ -11,7 +11,7 @@
 #include "../firmware/src/app.h"
 #include "chip.h"
 struct Wire : Link {
-    int f; int read() override { pollfd p { f, POLLIN, 0 }; uint8_t c; if (poll(&p, 1, 0) == 1 && p.revents & POLLIN && ::read(f, &c, 1) == 1) return c; return -1; }
+    int f; bool waiting() override { pollfd p { f, POLLIN, 0 }; return getppid() == 1 || (poll(&p, 1, 0) == 1 && p.revents & POLLIN); } int read() override { pollfd p { f, POLLIN, 0 }; uint8_t c; if (poll(&p, 1, 0) == 1 && p.revents & POLLIN && ::read(f, &c, 1) == 1) return c; return -1; }
     void bytes(const uint8_t* d, uint32_t n) override { static int k = 0; if (++k % 7 == 3) print("E (1234) a line of the system in between\n"); while (n) { ssize_t r = write(f, d, n); if (r <= 0) return; d += r; n -= uint32_t(r); } }      // on the real board error messages come through the same wire
     void print(const char* s) override { if (write(f, s, strlen(s)) < 0) return; }
 };

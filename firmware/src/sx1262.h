@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: CERN-OHL-W-2.0
 // The few commands of the SX1262 that sending needs.  Hardware (or its simulation) is behind Port.
 #pragma once
+#include <cstdlib>
+#include <vector>
 #include <cstdint>
 #include <initializer_list>
 #include "signs.h"
@@ -14,6 +16,12 @@ struct Port {
     virtual void until(int64_t t, bool exact) = 0;                           // exact: nothing may come in between any more, and select(false) must follow at once
     virtual bool stop() = 0;                                                 // the button
     virtual const uint8_t* signs(uint32_t, int, Signs& s) { s.fault = "not possible here"; return nullptr; }     // collects so many samples of so many clocks each (signs.h); the chip must be set up for it.  Valid until the next call
+    virtual bool live(int, Listening&, Signs& s) { s.fault = "not possible here"; return false; }      // the same without an end: until enough() says so, or the button is pressed (then true)
+    virtual uint8_t* room(uint32_t bytes) { static std::vector<uint8_t> v; v.assign(bytes, 0); return v.data(); }      // where signs() keeps them, for a recording that comes from elsewhere
+    virtual void* fast(size_t n) { return malloc(n); }                       // memory in the processor itself
+    virtual void unfast(void* m) { free(m); }
+    virtual uint32_t left() { return 0; }                                    // how much of it is free
+    virtual uint32_t (*ticks())() { return nullptr; }                        // the processor's own clock
     int64_t ended = 0;                                                       // when DIO1 was first seen; whoever waits for long has to look
     bool watch() { if (!ended && dio1()) ended = now(); return ended; }
     virtual ~Port() {}

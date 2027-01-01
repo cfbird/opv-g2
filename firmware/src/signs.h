@@ -11,6 +11,8 @@ struct Signs {
     int phase = -1, sure = 0; const char* fault = nullptr;                   // phase: at which clock of a sample the pins change;  sure: per cent of the changes seen there
     uint32_t before = 0, after = 0, tries = 0;                               // of 1000 looks at I, how many saw something else a cycle earlier or later (then MISO lags behind BUSY, or is ahead of it);  the most looks it ever took
 };
+/// Takes what the chip hears as it comes, 2,000 bytes (20 ms) at a time, on the other core
+struct Listening { static constexpr uint32_t BLOCK = 2000; virtual void block(const uint8_t* b) = 0; virtual bool enough() = 0; virtual ~Listening() {} };
 /// Pins: high() and low() look at both pins three times in a row until the clock was high (low) all the time, and return how many of PATIENCE tries are left, 0 for none.
 /// Four samples to a byte, the first one lowest; of each pair bit 0 is I and bit 1 is Q
 template <class Pins> class Signs1 {

@@ -12,25 +12,25 @@ no such callsign
 > call bad!
 no such callsign
 > freq nan
-call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT      The button, or in a test any key, stops.
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | listen [all] | quiet      The button, or in a test any key, stops.
 > freq inf
-call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT      The button, or in a test any key, stops.
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | listen [all] | quiet      The button, or in a test any key, stops.
 > freq 146.52
 no: 902.1 to 927.9 MHz
 > freq 918.5
 918.5000 MHz
 > power nan
-call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT      The button, or in a test any key, stops.
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | listen [all] | quiet      The button, or in a test any key, stops.
 > power 17 yes
 no: -9 to 16 dBm
 > power 10
 above -5 dBm add yes: the amplifier would make about 30 dBm of it. Is there an antenna, and what is near it?
 > power 10 yes extra
-call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT      The button, or in a test any key, stops.
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | listen [all] | quiet      The button, or in a test any key, stops.
 > power -5
 -5 dBm at the chip
 > test nan
-call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT      The button, or in a test any key, stops.
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | listen [all] | quiet      The button, or in a test any key, stops.
 > test 251
 no: 0.1 to 250 seconds at this power
 > test 0.12
@@ -88,13 +88,13 @@ nothing recorded
 > piece 0 10
 no: there are 0 bytes, at most 4096 at a time
 > record
-call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT      The button, or in a test any key, stops.
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | listen [all] | quiet      The button, or in a test any key, stops.
 > record 0
 no: 0.1 to 30 seconds
 > record 31
 no: 0.1 to 30 seconds
 > record nan
-call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT      The button, or in a test any key, stops.
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | listen [all] | quiet      The button, or in a test any key, stops.
 > record 1 156
 no: filters are 117, 187, 234, 373 and 467 kHz
 > record 1
@@ -117,6 +117,36 @@ listening for 0.5 s: 918500000 Hz, tuned 62500 Hz below, filter 467 kHz, 1000000
 recorded: bytes 125000 rate 1000000 below 62500 hz 918500000 filter 467 dbm -90.0 late 0 worst 8 full 0 slips 0 phase 2 sure 100 before 6 after 0 tries 3
 > recorded
 recorded: bytes 125000 rate 1000000 below 62500 hz 918500000 filter 467 dbm -90.0 late 0 worst 8 full 0 slips 0 phase 2 sure 100 before 6 after 0 tries 3
+> quiet
+not listening
+> listen
+listening on 918.5000 MHz until told: quiet (0 bytes of memory free)
+listened for 0.0 s, -90.0 dBm in the filter: 0.0 % of one core, longest block 0 us of 20000, 0 late, 0 bytes and 0 rounds lost
+> status
+callsign N0CALL, 918.5000 MHz, 16 dBm at the chip, radio chip ready (errors 0)
+> listen all
+listening on 918.5000 MHz until told: quiet (0 bytes of memory free)
+listened for 0.0 s, -90.0 dBm in the filter: 0.0 % of one core, longest block 0 us of 20000, 0 late, 0 bytes and 0 rounds lost
+> quiet
+not listening
+> listen 5
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | listen [all] | quiet      The button, or in a test any key, stops.
+> decode
+decoded: frames 0 crc 00000000 offset 0 Hz found 0 starts 0 tries 0, 1.2 s of signal
+cost: 0.0 % of one core, longest block 0 us of 20000; million cycles: search 0.0 filter 0.0 symbols 0.0 decoder 0.0; one search 0.000, one block followed 0.000, one frame 0.000; 87888 bytes of memory
+> load 0
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | listen [all] | quiet      The button, or in a test any key, stops.
+> load 8000000
+call N0CALL | freq 925.1 | power -9 | status | test SECONDS [endless] | frames [endless] | id | record SECONDS [FILTER] | recorded | piece AT COUNT | load TOTAL | put AT COUNT CRC | decode [all] | listen [all] | quiet      The button, or in a test any key, stops.
+> load 10000
+room for 10000 bytes
+> put 0 4097 0
+no: damaged, once more: 0
+> put 9999 2 0
+no: damaged, once more: 9999
+> decode all
+decoded: frames 0 crc 00000000 offset 0 Hz found 0 starts 0 tries 0, 0.1 s of signal
+cost: 0.0 % of one core, longest block 1 us of 20000; million cycles: search 0.0 filter 0.0 symbols 0.0 decoder 0.0; one search 0.000, one block followed 0.000, one frame 0.000; 87888 bytes of memory
 > test 5
 sending: 918.5000 MHz, 16 dBm at the chip, about 35 with the amplifier, packets
 1 frames, 0 late, at least 0 us left, stopped
