@@ -13,7 +13,7 @@ Firmware that turns a [Station G2](https://wiki.uniteng.com/meshtastic/station-g
 | **The G2 as a receiver**: it records one-bit samples from an undocumented register, a computer decodes them. Test frames from a USRP B210 in the same room, on 925.1 MHz | **200 of 200**, bit for bit; none of 200 when the B210 sent 10 dB less |
 | **The G2 decodes by itself, live** ([`hearer.h`](firmware/src/hearer.h)): the same test frames from the B210 once more, no computer involved in receiving | **200 of 200**, bit for bit and in order, with less than half of one of its two processor cores |
 
-All tests on the air were a few metres indoors at the chip's lowest power, with the G2's amplifier switched off. They say nothing about range.
+All tests on the air were a few metres indoors. Where the G2 was sending, it was at the chip's lowest power, with the amplifier switched off. They say nothing about range.
 
 <img src="docs/phone.png" width="260" alt="The phone page: callsign, sound level, and a large button to hold while talking">
 
