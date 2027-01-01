@@ -20,7 +20,7 @@ public:
     /// The memory for the receiver, once and for good: later the phone's encrypted connections might leave no piece big enough
     bool reserve() { if (!home) home = p.fast(sizeof(opv::Hearer)); return home; }
     void hello() { say("Station G2, Opulent Voice sender. Nothing is sent until asked. help shows the commands.\n"); }
-    void poll() { for (int c; (c = link.read()) >= 0;) { if (c == '\r') continue; if (c != '\n') { if (n < sizeof line - 1) line[n++] = char(c); else over = true; continue; } line[n] = 0; if (over) say("line too long\n"); else if (n) run(); n = 0; over = false; } talk(); follow(); if (listening && !n) ear(); }
+    void poll() { for (int c; (c = link.read()) >= 0;) { if (c == '\r') continue; if (c != '\n') { if (n < sizeof line - 1) line[n++] = char(c); else over = true; continue; } line[n] = 0; if (over) say("line too long\n"); else if (n) run(); n = 0; over = false; } talk(); follow(); if (listening && !n && p.now() > pause) ear(); }
 private:
     struct Tests : Source { App& a; uint32_t left, number = 0; Tests(App& x, uint32_t f) : a(x), left(f) {} bool next(uint8_t* f) override { if (!left || a.link.read() >= 0) return false; left--; opv::test(a.id, number++, f); return true; } };
     // Frames from USB: 0xA5, 134 bytes, CRC-16 (CCITT, first byte high).  0x04 ends it, and so do 0.5 seconds of silence.
@@ -83,6 +83,7 @@ private:
     // A recording from the computer: "load TOTAL", then "put AT COUNT CRC-32" with the bytes after each
     void load(uint32_t total) { have = 0; heard = room = p.room(total); have = room ? total : 0; say(room ? "room for %u bytes\n" : "no: not enough memory for %u bytes\n", unsigned(total)); snprintf(about, sizeof about, "loaded: bytes %u\n", unsigned(have)); }
     void put(uint32_t at, uint32_t n, uint32_t crc) {
+        pause = p.now() + 300000;                                            // the next piece is on its way: listening in between would only take time
         const bool good = room && heard == room && n && n <= 4096 && at < have && n <= have - at; uint32_t c = 0xFFFFFFFF, k = 0; const int64_t t = p.now();
         while (k < n && k < 4096 && p.now() - t < 2000000) { const int x = link.read(); if (x < 0) { p.watch(); continue; } if (good) room[at + k] = uint8_t(x); k++; c ^= uint32_t(x); for (int b = 0; b < 8; b++) c = c >> 1 ^ (c & 1 ? 0xEDB88320 : 0); }
         say(good && k == n && ~c == crc ? "taken %u\n" : "no: damaged, once more: %u\n", unsigned(at));
@@ -171,5 +172,5 @@ private:
     const uint8_t* heard = nullptr; uint8_t* room = nullptr; uint32_t have = 0; char about[300] = "";      // the last recording
     bool listening = false, typed = false, wanted = false, all = false; void* home = nullptr; opv::Hearer* hearer = nullptr; double level = 0; uint32_t quiet = 0, frames = 0, sounds = 0; char from[10] = "", before[10] = "";      // quiet: blocks since the last frame;  frames: of this transmission
     struct Total { uint32_t blocks = 0, most = 0, late = 0, full = 0, slips = 0; int64_t busy = 0; } total;
-    Port& p; Radio r; Link& link; char line[80]; size_t n = 0; bool over = false; char call[10] = ""; uint8_t id[6] = {}; std::atomic<uint32_t> hz { 925100000 }; std::atomic<int> dbm { LOWEST }; int64_t owed = 0, last = 0;      // when the phone's first transmission without a callsign in Morse began; when its last one ended
+    Port& p; Radio r; Link& link; char line[80]; size_t n = 0; bool over = false; char call[10] = ""; uint8_t id[6] = {}; std::atomic<uint32_t> hz { 925100000 }; std::atomic<int> dbm { LOWEST }; int64_t pause = 0, owed = 0, last = 0;      // when the phone's first transmission without a callsign in Morse began; when its last one ended
 };
