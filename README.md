@@ -12,7 +12,8 @@ Firmware that turns a [Station G2](https://wiki.uniteng.com/meshtastic/station-g
 | **A phone as the microphone, over the G2's own Wi-Fi** | works: a phone's voice over a few metres to a B210, 283 of 283 frames in 11 s, and the callsign in Morse after it. With the signal only 3 to 5 dB above the noise, 9 of 178 and 7 of 541 frames were lost |
 | **The G2 as a receiver**: it records one-bit samples from an undocumented register, a computer decodes them. Test frames from a USRP B210 in the same room, on 925.1 MHz | **200 of 200**, bit for bit; none of 200 when the B210 sent 10 dB less |
 | **The G2 decodes by itself, live** ([`hearer.h`](firmware/src/hearer.h)): the same test frames from the B210 once more, no computer involved in receiving | **200 of 200**, bit for bit and in order, with less than half of one of its two processor cores |
-| **Received speech on the phone**: a recording played into the G2's receiver, then over its encrypted Wi-Fi page | loud and clear on an Android phone; with the G2 as its own phone (`selftest.h`) 200 of 200 sound packets, unchanged. Speech received live from the air has not been tried yet |
+| **Received speech on the phone**: a recording played into the G2's receiver, then over its encrypted Wi-Fi page | loud and clear on an Android phone; with the G2 as its own phone (`selftest.h`) 200 of 200 sound packets, unchanged |
+| **Speech live from the air**: a B210 in the same room sends, the G2 decodes and passes it on to the phone that is listening | 200 of 200 frames, bit for bit, all with sound |
 
 All tests on the air were a few metres indoors. Where the G2 was sending, it was at the chip's lowest power, with the amplifier switched off. They say nothing about range.
 
