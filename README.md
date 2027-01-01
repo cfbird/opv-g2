@@ -23,7 +23,7 @@ All tests on the air were a few metres indoors. Where the G2 was sending, it was
 
 An SX1262 can send plain frequency-shift keying, and with the right numbers that is exactly the MSK of Opulent Voice: 54,200 bit/s, ±13,550 Hz. But one packet of the chip holds at most 263 bytes, and an Opulent Voice frame has 271. So each frame goes out as one packet every 40 ms, and its last 64 of 2,168 bits are never sent. The receiver's error correction fills them in: ORI's receiver, unchanged, decodes every frame.
 
-One packet that never ends would be nicer. A trick that works in ST's STM32WL, which has the same radio, does **not** work here: after 255 bytes the SX1262 sends the last byte over and over. [What we measured, what others found out about this chip, and how the G2 could receive as well](docs/sx1262.md).
+One packet that never ends would be nicer. A trick that works in ST's STM32WL, which has the same radio, does **not** work here: after 255 bytes the SX1262 sends the last byte over and over. [What we measured, what others found out about this chip, and how the G2 could receive as well](docs/sx1262.md). [Its spectrum, and a search for spurs](docs/spectrum.md).
 
 ## Before you use it
 
